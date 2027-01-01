@@ -37,7 +37,7 @@ const gameOf = c => c.game || (c.version ? `play/${c.id}` : `games/roam.html#${c
 
 // ---- wallet ----
 const wallet = () => window.phantom?.solana || window.solflare || window.solana;
-function setMe(s) { me = s; store.set('hf-session', s); $('#wallet').textContent = s ? `${s.wallet.slice(0, 4)}...${s.wallet.slice(-4)}` : 'Connect wallet'; }
+function setMe(s) { me = s; store.set('hf-session', s); $('#wallet').classList.toggle('on', !!s); $('#wallet span').textContent = s ? `${s.wallet.slice(0, 4)}...${s.wallet.slice(-4)}` : 'Connect wallet'; }
 async function connect() {
   if (preview) { toast('Wallets work on the live site, not in this preview.'); return null; }
   const w = wallet(); if (!w) { toast('No Solana wallet found. Install Phantom or Solflare, then reload.'); return null; }
@@ -49,52 +49,56 @@ async function connect() {
 }
 $('#wallet').onclick = () => { if (me) { setMe(null); wallet()?.disconnect?.(); toast('Wallet disconnected.'); } else connect(); };
 
-// ---- hero: types an idea, and the world behind it changes to match ----
-const hero = $('#world'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
-const tell = (f, d) => f?.contentWindow?.postMessage(d, '*');
-const posterOf = w => `posters/${({ mars: 'dust-run', neon: 'neon-toll', reef: 'quiet-reef', ice: 'whiteout', orbit: 'belt-sweep' })[w]}.jpg`;
-addEventListener('message', e => { const f = $$('#world,#lw').find(x => x.contentWindow === e.source); if (f && e.data?.ggs === 'ready') { f.classList.add('ready'); if (f.id === 'lw') setTimeout(autoPic, 900); } });
-const show = (f, w, r, jump = true) => { if (jump) f.classList.add('cut'); setTimeout(() => { tell(f, { ggs: 'set', world: w, ride: r }); f.classList.remove('cut'); }, jump ? 340 : 0); };
-let eg = 0, heroOn = true;
-(async function cycle() {
-  const line = $('#eg'), mark = $('#mark'); await wait(900);
-  for (;; eg = (eg + 1) % IDEAS.length) {
-    const [w, r, s] = IDEAS[eg], prev = IDEAS[(eg + IDEAS.length - 1) % IDEAS.length][0];
-    $('#pad').style.backgroundImage = `url(${posterOf(w)})`; show(hero, w, r, prev !== w);
-    if (calm) { line.textContent = s; return; }
-    for (let i = 1; i <= s.length; i++) { line.textContent = s.slice(0, i); mark.style.setProperty('--p', i / s.length); await wait(/[.,]/.test(s[i - 1]) ? 210 : 32); }
-    await wait(4200); while (!heroOn || document.hidden) await wait(500);
-  }
-})();
-$('#use').onclick = () => { const [w, r, s] = IDEAS[eg]; pad = { world: w, ride: r }; save({ prompt: s }); go('launch'); };
+// ---- hero: five world clips, each with an idea typed into the prompt box ----
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+const posterOf = w => `posters/${w in WORLDS ? w : 'mars'}.jpg`, clipOf = w => `video/${w in WORLDS ? w : 'mars'}.mp4`;
+const media = c => c.poster && !c.sample ? `<img src="${esc(c.poster)}" alt="" loading="lazy">` : `<video muted loop playsinline preload="none" poster="${posterOf(c.world)}" data-src="${clipOf(c.world)}"></video>`;
+const HERO = [['mars', 'rover', 'Tow broken rovers home before the storm hits'], ['neon', 'car', 'Getaway driver with cops that learn my routes'], ['orbit', 'ship', 'Shoot space junk that splits into faster junk'], ['reef', 'ship', 'A salvage sub with a tiny air tank'], ['ice', 'runner', 'Outrun an avalanche with a flare gun']];
+const reel = $('#reel'), heroIn = $('#hero-idea'), layers = $$('#pad video'); let eg = 0, top = 1, typing = 0;
+reel.innerHTML = HERO.map(([w], i) => `<button role="tab" data-i="${i}" aria-selected="false"><span>${WORLDS[w]}</span><i></i></button>`).join('');
+async function showWorld(i) {
+  eg = (i + HERO.length) % HERO.length; const [w, , s] = HERO[eg], old = layers[top], v = layers[top ^= 1], my = ++typing, mark = $('#mark');
+  $$('button', reel).forEach((b, k) => { b.setAttribute('aria-selected', k === eg); b.classList.toggle('done', k < eg); });
+  v.poster = posterOf(w); if (!calm) { v.src = clipOf(w); v.play().catch(() => {}); } v.classList.add('on'); old.classList.remove('on'); setTimeout(() => old.classList.contains('on') || old.pause(), 1100);
+  if (calm) { heroIn.placeholder = s; return; }
+  for (let k = 1; k <= s.length && my === typing; k++) { heroIn.placeholder = s.slice(0, k); mark.style.setProperty('--p', k / s.length); await wait(40); }
+}
+reel.addEventListener('animationend', e => { if (e.animationName === 'fill') showWorld(eg + 1); });
+reel.onclick = e => { const b = e.target.closest('button'); if (b) showWorld(+b.dataset.i); };
+$('#ask-hero').onsubmit = e => { e.preventDefault(); const [w, r, s] = HERO[eg]; pad = { world: w, ride: r }; save({ prompt: heroIn.value.trim() || s }); heroIn.value = ''; go('launch'); };
+const heroShow = on => { $('#pad').classList.toggle('paused', !on); if (!calm) layers.forEach(v => v.classList.contains('on') && (on ? v.play().catch(() => {}) : v.pause())); };
+new IntersectionObserver(([e]) => heroShow(e.isIntersecting && !playing())).observe($('#pad'));
+showWorld(0);
+// every other clip on the site loads and plays only while it is on screen
+const films = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting }) => { if (calm || v.closest('.playing')) return; if (!isIntersecting) return v.pause(); if (!v.getAttribute('src')) v.src = v.dataset.src; v.play().catch(() => {}); }), { threshold: .15 });
+new MutationObserver(() => $$('#view video[data-src]:not([data-seen])').forEach(v => { v.dataset.seen = 1; films.observe(v); })).observe($('#view'), { childList: true, subtree: true });
 
 // ---- launch page ----
 const draft = () => ({ name: '', ticker: '', prompt: '', x: '', telegram: '', ...store.get('gg-draft') }), save = d => store.set('gg-draft', { ...draft(), ...d });
-const radios = (set, name, label) => `<fieldset><legend>${label}</legend>${Object.entries(set).map(([k, v]) => `<label class="pick"><input type="radio" name="${name}" value="${k}" ${pad[name] === k ? 'checked' : ''}>${v}</label>`).join('')}</fieldset>`;
-const snap = f => new Promise(res => { const t = setTimeout(() => done(null), 1500), on = e => e.source === f.contentWindow && e.data?.ggs === 'shot' && done(e.data.data); function done(v) { clearTimeout(t); removeEventListener('message', on); res(/^data:image\/jpeg;base64,[\w+/=]+$/.test(v || '') ? v : null); } addEventListener('message', on); tell(f, { ggs: 'shot' }); });
 const square = (src, cx = .5) => new Promise((res, rej) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'), n = c.width = c.height = 512, s = Math.min(i.width, i.height); c.getContext('2d').drawImage(i, Math.min(i.width - s, Math.max(0, i.width * cx - s / 2)), (i.height - s) / 2, s, s, 0, 0, n, n); res(c.toDataURL('image/jpeg', .86)); }; i.onerror = () => rej(new Error("That picture couldn't be read. Try a JPG or PNG.")); i.src = src; });
 function setPic(p) { pic = p; $$('[data-pic]').forEach(i => { i.src = p; }); }
-async function autoPic() { const f = $('#lw'); if (ownPic || !f) return; const shot = f.classList.contains('ready') && await snap(f); const p = await square(shot || posterOf(pad.world), shot ? .72 : .5).catch(() => null); if (p && !ownPic) setPic(p); }
+async function autoPic() { if (ownPic) return; const w = pad.world, p = await square(posterOf(w), .68).catch(() => null); if (p && !ownPic && w === pad.world) setPic(p); }
 function launch() {
-  const d = draft(), sol = esc(cfg.launchSol ?? .05), field = (id, label, attrs, hint = '') => `<label class="field"><span>${label}</span><input id="${id}" autocomplete="off" ${attrs}>${hint}</label>`;
-  $('#view').innerHTML = `<div class="launch"><header><h1>Launch a game</h1><p>One coin, one Grok agent. It starts building the moment your coin lands on Pump.fun.</p></header>
-  <form id="coin-form" novalidate>
-    <label class="field"><span>What's the game?</span><textarea id="idea" maxlength="1500" placeholder="Tow broken rovers back to base before their batteries die. Towing makes me slow and the storm is coming."></textarea><small><span>Say what the player does and what goes wrong.</span><button type="button" class="link" id="dice">Give me an idea</button></small></label>
-    <div id="picks">${radios(WORLDS, 'world', 'World')}${radios(RIDES, 'ride', 'Player')}</div>
-    <div class="two">${field('coin-name', 'Coin name', 'maxlength="32" placeholder="Last Tow"')}${field('coin-ticker', 'Ticker', 'maxlength="10" placeholder="TOW" style="text-transform:uppercase"')}</div>
-    <div><span class="lab">Coin image</span><label class="drop" id="drop"><img data-pic alt=""><p><b id="pic-t">A shot of your world</b>Drop your own image here or tap to pick one. JPG, PNG or WebP. It gets cropped to a square.</p><input type="file" id="coin-pic" accept="image/png,image/jpeg,image/webp" aria-label="Coin image"></label><button type="button" class="link" id="unpic" ${ownPic ? '' : 'hidden'}>Use the world shot instead</button></div>
-    <details class="more" ${d.x || d.telegram ? 'open' : ''}><summary>Add social links</summary><div class="two">${field('coin-x', 'X account', 'maxlength="60" placeholder="@lasttow"')}${field('coin-tg', 'Telegram', 'maxlength="60" placeholder="t.me/lasttow"')}</div></details>
+  const d = draft(), sol = esc(cfg.launchSol ?? .05), field = (id, label, attrs) => `<label class="field"><span>${label}</span><input id="${id}" autocomplete="off" ${attrs}></label>`, clip = id => `<video id="${id}" muted loop playsinline preload="none" poster="${posterOf(pad.world)}" data-src="${clipOf(pad.world)}"></video>`;
+  $('#view').innerHTML = `<section class="scene" style="height:46dvh;min-height:330px">${clip('lv')}<div class="words"><h1>Launch a game</h1><p>One coin, one Grok agent. It starts building the moment your coin lands on Pump.fun.</p></div></section>
+  <div class="launch"><form id="coin-form" novalidate>
+    <section><h3>The game</h3><label class="field"><span class="sr">What's the game?</span><textarea id="idea" maxlength="1500" placeholder="Tow broken rovers back to base before their batteries die. Towing makes me slow and the storm is coming."></textarea><small><span>Say what the player does and what goes wrong.</span><button type="button" class="link" id="dice">Give me an idea</button></small></label></section>
+    <section id="picks"><h3>World</h3><fieldset class="tiles"><legend class="sr">World</legend>${Object.entries(WORLDS).map(([k, v]) => `<label class="tile"><input type="radio" name="world" value="${k}" ${pad.world === k ? 'checked' : ''}><img src="${posterOf(k)}" alt="">${v}</label>`).join('')}</fieldset>
+      <h3>Player</h3><fieldset class="opts"><legend class="sr">Player</legend>${Object.entries(RIDES).map(([k, v]) => `<label class="opt"><input type="radio" name="ride" value="${k}" ${pad.ride === k ? 'checked' : ''}>${v}</label>`).join('')}</fieldset></section>
+    <section><h3>The coin</h3><div class="two">${field('coin-name', 'Name', 'maxlength="32" placeholder="Last Tow"')}${field('coin-ticker', 'Ticker', 'maxlength="10" placeholder="TOW" style="text-transform:uppercase"')}</div>
+      <span class="lab">Image</span><label class="drop" id="drop"><img data-pic alt=""><p><b id="pic-t">A shot of your world</b>Drop your own image here or tap to pick one. JPG, PNG or WebP. It gets cropped to a square.</p><input type="file" id="coin-pic" accept="image/png,image/jpeg,image/webp" aria-label="Coin image"></label><button type="button" class="link" id="unpic" style="justify-self:start" ${ownPic ? '' : 'hidden'}>Use the world shot instead</button>
+      <details class="more" style="margin-top:14px" ${d.x || d.telegram ? 'open' : ''}><summary>Add social links</summary><div class="two">${field('coin-x', 'X account', 'maxlength="60" placeholder="@lasttow"')}${field('coin-tg', 'Telegram', 'maxlength="60" placeholder="t.me/lasttow"')}</div></details></section>
   </form>
-  <div class="side-view"><div class="screen"><img src="${posterOf(pad.world)}" alt="" id="lw-still"><iframe id="lw" title="Live view of the world you picked" src="games/roam.html#${pad.world}-${pad.ride}-auto-demo-bare" sandbox="allow-scripts${preview ? ' allow-same-origin' : ''}" tabindex="-1"></iframe></div>
-    <div class="ticket"><img data-pic alt=""><div><b id="t-name"></b><span id="t-tick"></span></div></div>
+  <aside class="card" aria-label="Preview"><div class="screen">${clip('pv')}</div><div>
+    <div class="ticket"><img data-pic alt=""><div><b id="t-name"></b><span id="t-tick"></span></div></div><p id="t-idea"></p>
     <dl class="spec"><div><dt>Built and run by</dt><dd>${esc(cfg.model || 'Grok 4.7')}</dd></div><div><dt>Fuel for version 1</dt><dd>${sol} SOL</dd></div><div><dt>Creator fees go to</dt><dd>The game's agent</dd></div></dl>
-    <div class="send" style="margin-top:26px"><button class="btn" form="coin-form" id="fire">${preview ? 'Preview the launch' : 'Launch coin'}</button><p class="err" role="alert"></p><p style="color:var(--mute);font-size:15px">${preview ? 'This is a preview. No coin is created and no agent is called.' : `You approve one transaction. Network and Pump.fun costs are on top of the ${sol} SOL.`}</p></div></div></div>`;
-  const lw = $('#lw'), err = $('.err'), ids = { prompt: '#idea', name: '#coin-name', ticker: '#coin-ticker', x: '#coin-x', telegram: '#coin-tg' };
-  const ticket = () => { $('#t-name').textContent = $('#coin-name').value.trim() || 'Your coin'; $('#t-tick').textContent = '$' + ($('#coin-ticker').value.trim().toUpperCase() || 'TICKER'); };
+    <button class="btn solid" form="coin-form" id="fire">${preview ? 'Preview the launch' : 'Launch coin'}</button><p class="err" role="alert"></p><small>${preview ? 'This is a preview. No coin is created and no agent is called.' : `You approve one transaction. Network and Pump.fun costs are on top of the ${sol} SOL.`}</small></div></aside></div>`;
+  const err = $('.err'), ids = { prompt: '#idea', name: '#coin-name', ticker: '#coin-ticker', x: '#coin-x', telegram: '#coin-tg' };
+  const ticket = () => { $('#t-name').textContent = $('#coin-name').value.trim() || 'Your coin'; $('#t-tick').textContent = '$' + ($('#coin-ticker').value.trim().toUpperCase() || 'TICKER'); $('#t-idea').textContent = $('#idea').value.trim() || 'Your game idea shows up here.'; };
   for (const [k, sel] of Object.entries(ids)) { $(sel).value = d[k]; $(sel).oninput = () => { save({ [k]: $(sel).value }); err.textContent = ''; ticket(); }; } ticket();
-  const setPad = (w, r) => { const jump = w !== pad.world; pad = { world: w, ride: r }; for (const [n, v] of Object.entries(pad)) $(`input[name=${n}][value=${v}]`).checked = true; $('#lw-still').src = posterOf(w); show(lw, w, r, jump); setTimeout(autoPic, 1500); };
+  const setPad = (w, r) => { const changed = w !== pad.world; pad = { world: w, ride: r }; for (const [n, v] of Object.entries(pad)) $(`input[name=${n}][value=${v}]`).checked = true; if (changed) { for (const v of [$('#lv'), $('#pv')]) { v.poster = posterOf(w); v.dataset.src = clipOf(w); if (!calm) { v.src = clipOf(w); v.play().catch(() => {}); } } autoPic(); } };
   $('#picks').onchange = () => setPad($('input[name=world]:checked').value, $('input[name=ride]:checked').value);
-  $('#dice').onclick = () => { eg = (eg + 1) % IDEAS.length; const [w, r, s] = IDEAS[eg]; $('#idea').value = s; save({ prompt: s }); setPad(w, r); };
+  let die = Math.floor(Math.random() * IDEAS.length); $('#dice').onclick = () => { const [w, r, s] = IDEAS[die++ % IDEAS.length]; $('#idea').value = s; save({ prompt: s }); setPad(w, r); ticket(); };
   const take = async f => { if (!f) return; const u = URL.createObjectURL(f); try { const p = await square(u); ownPic = true; setPic(p); $('#pic-t').textContent = 'Your image'; $('#unpic').hidden = false; err.textContent = ''; } catch (x) { err.textContent = x.message; } URL.revokeObjectURL(u); };
   $('#coin-pic').onchange = e => take(e.target.files[0]); const drop = $('#drop');
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over'); drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files[0]); };
@@ -102,7 +106,7 @@ function launch() {
   if (ownPic && pic) { setPic(pic); $('#pic-t').textContent = 'Your image'; } else autoPic();
   $('#coin-form').onsubmit = async e => {
     e.preventDefault(); const btn = $('#fire'), c = { ...draft(), ...pad, image: pic }; for (const k of ['name', 'ticker', 'prompt', 'x', 'telegram']) c[k] = c[k].trim(); c.ticker = c.ticker.toUpperCase();
-    const bad = c.prompt.length < 20 ? ['#idea', 'Tell the agent a bit more about the game. One or two sentences is plenty.'] : !c.name ? ['#coin-name', 'Give your coin a name.'] : !/^[A-Z0-9]{2,10}$/.test(c.ticker) ? ['#coin-ticker', 'Use 2 to 10 letters or numbers for the ticker.'] : null;
+    const bad = c.prompt.length < 20 ? ['#idea', 'Tell the agent a bit more about the game. One or two sentences is plenty.'] : !c.name ? ['#coin-name', 'Give your coin a name.'] : !/^[A-Z0-9]{2,10}$/.test(c.ticker) ? ['#coin-ticker', 'Use 2 to 10 letters or numbers for the ticker.'] : !pic ? ['#coin-pic', 'Add an image for your coin.'] : null;
     if (bad) { err.textContent = bad[1]; return $(bad[0]).focus(); }
     err.textContent = ''; if (preview) return rehearse(c);
     if (!cfg.live) { err.textContent = 'Launches are not open yet. Your draft is saved in this browser.'; return; }
@@ -130,7 +134,7 @@ async function rehearse(c) {
 }
 
 // ---- feed ----
-function screenHtml(c) { return `<div class="screen" data-game="${esc(gameOf(c))}" data-id="${esc(c.id)}"><button class="cover" aria-label="Play ${esc(c.name)}"><img src="${esc(cover(c))}" alt="" loading="lazy"><span class="btn">Play</span></button></div>`; }
+function screenHtml(c) { return `<div class="screen" data-game="${esc(gameOf(c))}" data-id="${esc(c.id)}"><button class="cover" aria-label="Play ${esc(c.name)}">${media(c)}<span class="btn">Play</span></button></div>`; }
 const fuel = c => c.sample || c.local ? '' : c.status === 'asleep' ? 'Agent asleep' : c.status === 'building' ? 'Building now' : c.status === 'queued' ? 'In the queue' : `${usd(c.balance_usd)} fuel`;
 const acts = c => `<div class="acts"><a href="${U(`coin-${esc(c.id)}`)}" aria-label="Requests">${I.ask}${c.requests || ''}</a><button class="like" data-like="${esc(c.id)}" aria-label="Like" aria-pressed="${liked.has(c.id)}">${I.like}<span>${(c.likes || 0) + ((c.sample || c.local) && liked.has(c.id) ? 1 : 0) || ''}</span></button>${c.plays ? `<a href="${U(`coin-${esc(c.id)}`)}" aria-label="Plays">${I.pad}${c.plays}</a>` : ''}<button data-share="${esc(c.id)}" aria-label="Copy link">${I.link}</button>${c.mint ? `<a href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">${I.trade}Trade</a>` : ''}</div>`;
 function post(c, p = {}) {
@@ -145,7 +149,7 @@ function feedList() {
   else if (feed.coins.length < 5) html += feed.samples.map(c => post(c)).join('');
   return html;
 }
-function scene(c, line) { return `<section class="scene" data-game="${esc(gameOf(c))}" data-id="${esc(c.id)}"><img src="${esc(cover(c))}" alt="" loading="lazy"><div class="words"><p>${esc(line)}</p><h2>${esc(c.name)}</h2><p>${esc(c.note || c.prompt)}</p><button class="btn cover-btn">Play</button></div></section>`; }
+function scene(c, line) { return `<section class="scene" data-game="${esc(gameOf(c))}" data-id="${esc(c.id)}">${media(c)}<div class="words"><p>${esc(line)}</p><h2>${esc(c.name)}</h2><p>${esc(c.note || c.prompt)}</p><button class="btn cover-btn">Play</button></div></section>`; }
 function home() {
   const st = feed.stats, busy = feed.coins.filter(c => /building|queued/.test(c.status)).slice(0, 5), rich = [...feed.coins].sort((a, b) => b.balance_usd - a.balance_usd).slice(0, 5), ready = feed.coins.filter(c => c.version).sort((a, b) => b.plays - a.plays);
   const row = (c, v) => `<a href="${U(`coin-${esc(c.id)}`)}"><span>${esc(c.name)}</span><b>${v}</b></a>`, top = [...ready.slice(0, 2).map(c => [c, `$${c.ticker}`]), ...['belt-sweep', 'neon-toll'].map(i => [find(i), 'Sample game'])].slice(0, 2);
@@ -154,14 +158,13 @@ function home() {
   <section><h3>Trading is the fuel</h3><p>Each coin has one Grok agent with its own wallet. Creator fees land there and pay for the next build.</p><a class="link" style="display:inline-flex;align-items:center;margin-top:6px" href="${U('docs')}">How it runs</a></section></aside></div>`;
   startLoop($('#loop'), calm, cfg);
 }
-new IntersectionObserver(([e]) => { heroOn = e.isIntersecting; tell(hero, { ggs: 'pause', value: !e.isIntersecting || !!playing() }); }).observe($('#pad'));
 
 // one game runs at a time
 const playing = () => $('.playing'), PAD = () => $('#pad');
 function stopGames() { $$('.playing').forEach(s => { s.classList.remove('playing'); $('iframe', s)?.remove(); $('.shut', s)?.remove(); if ($('.cover', s)) $('.cover', s).hidden = false; }); }
 function playIn(s) {
-  stopGames(); tell(hero, { ggs: 'pause', value: true }); const c = find(s.dataset.id) || { name: 'Game' }, f = document.createElement('iframe'); f.title = c.name; f.setAttribute('sandbox', `allow-scripts allow-pointer-lock${preview ? ' allow-same-origin' : ''}`); f.src = s.dataset.game; f.style.opacity = 0; f.style.transition = 'opacity .5s'; s.append(f);
-  const open = () => { if (!f.isConnected) return; f.style.opacity = 1; s.classList.add('playing'); if ($('.cover', s)) $('.cover', s).hidden = true; if (s.matches('.scene')) { scrollTo({ top: s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== document.body), behavior: 'instant' }); const x = document.createElement('button'); x.className = 'link shut'; x.textContent = 'Close game'; x.onclick = stopGames; s.append(x); } f.focus({ preventScroll: true }); };
+  stopGames(); heroShow(false); const c = find(s.dataset.id) || { name: 'Game' }, f = document.createElement('iframe'); f.title = c.name; f.setAttribute('sandbox', `allow-scripts allow-pointer-lock${preview ? ' allow-same-origin' : ''}`); f.src = s.dataset.game; f.style.opacity = 0; f.style.transition = 'opacity .5s'; s.append(f);
+  const open = () => { if (!f.isConnected) return; f.style.opacity = 1; s.classList.add('playing'); $$('video', s).forEach(v => v.pause()); if ($('.cover', s)) $('.cover', s).hidden = true; if (s.matches('.scene')) { scrollTo({ top: s.offsetTop + s.offsetParent.offsetTop * (s.offsetParent !== document.body), behavior: 'instant' }); const x = document.createElement('button'); x.className = 'link shut'; x.textContent = 'Close game'; x.onclick = stopGames; s.append(x); } f.focus({ preventScroll: true }); };
   s.classList.add('loading'); const on = e => { if (e.source === f.contentWindow && e.data?.ggs === 'ready') { removeEventListener('message', on); s.classList.remove('loading'); open(); } }; addEventListener('message', on); setTimeout(() => { if (s.classList.contains('loading')) { s.classList.remove('loading'); removeEventListener('message', on); f.remove(); toast("The game didn't load. Check your connection and try again."); } }, 25_000);
   if (!preview && !c.sample && c.version) api(`coins/${c.id}/play`, {}).catch(() => {});
 }
@@ -210,9 +213,11 @@ function route() {
   const h = here(); stream?.close(); stream = null; stopGames();
   const onHome = /^(home|feed)$/.test(h); $('#pad').hidden = !onHome; $$('[data-nav]').forEach(a => a.dataset.nav === h.split('-')[0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (h.startsWith('coin-')) coin(h.slice(5)); else if (/^docs/.test(h)) docs(); else if (h === 'launch') launch(); else home();
-  const spot = /^(docs-|feed$)/.test(h) && document.getElementById(h); if (spot) spot.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' }); tell(hero, { ggs: 'pause', value: !onHome }); $('.nav').classList.toggle('solid', h === 'launch' || scrollY > innerHeight * .55);
+  const spot = /^(docs-|feed$)/.test(h) && document.getElementById(h); if (spot) spot.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' }); heroShow(onHome); document.body.classList.remove('menu'); $('#burger').setAttribute('aria-expanded', false);
 }
-addEventListener('hashchange', () => preview && route()); addEventListener('scroll', () => $('.nav').classList.toggle('solid', here() === 'launch' || scrollY > innerHeight * .55), { passive: true });
+addEventListener('hashchange', () => preview && route()); let lastY = 0; addEventListener('scroll', () => { const y = scrollY, n = $('.nav'); n.classList.toggle('solid', y > innerHeight * .3); n.classList.toggle('away', y > lastY && y > 260 && !document.body.classList.contains('menu')); lastY = y; }, { passive: true });
+$('#burger').onclick = () => $('#burger').setAttribute('aria-expanded', document.body.classList.toggle('menu'));
+$$('#menu a').forEach((a, i) => a.style.setProperty('--i', i));
 addEventListener('popstate', () => preview || route());
 async function load() { const f = await api('feed'); f.samples = f.samples.map(s => ({ ...s, sample: true })); return f; }
 (async () => {
@@ -220,5 +225,5 @@ async function load() { const f = await api('feed'); f.samples = f.samples.map(s
   catch { feed.samples = (await (await fetch('samples.json')).json()).map(s => ({ ...s, sample: true })); $('#strip').textContent = 'Preview. Nothing goes on chain here.'; }
   if (!preview) { setMe(me); setInterval(async () => { // new posts drop in at the top without touching a game that is running
     if (document.hidden) return; try { const last = feed.posts[0]?.id || 0; feed = await load(); if (!$('#list') || tab !== 'new' || playing()) return; const fresh = feed.posts.filter(p => +p.id > +last); if (fresh.length) { $('#list').innerHTML = feedList(); $$('#list .post').slice(0, fresh.length).forEach(p => p.classList.add('new')); } } catch {} }, 15_000); }
-  $$('.nav a,#pad a').forEach(a => a.setAttribute('href', U(a.getAttribute('href').slice(1)))); route();
+  $$('.nav a:not([target])').forEach(a => a.setAttribute('href', U(a.getAttribute('href').slice(1)))); route();
 })();

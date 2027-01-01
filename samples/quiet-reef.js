@@ -1,5 +1,5 @@
 boot({ title: 'Quiet Reef', world: 'reef', unit: 'pearls', hint: 'Collect pearls. The eels hear your boost, so go easy on Space.' }, g => {
-  const s = g.add(g.models.ship('#ffd34f'), 0, 12, 0); g.drive(s, { speed: 19, turn: 1.8 }); g.chase(s, { dist: 9, height: 2.8 }); g.health = 100; g.score = 0;
+  const s = g.add(g.models.sub(), 0, 12, 0); g.drive(s, { speed: 19, turn: 1.8 }); g.chase(s, { dist: 9, height: 2.8 }); g.health = 100; g.score = 0;
   const pearls = Array.from({ length: 16 }, () => { const p = g.spot(18, 110), m = g.add(new g.THREE.Mesh(new g.THREE.SphereGeometry(.8, 20, 14), new g.THREE.MeshStandardMaterial({ color: '#fff', emissive: '#bdefff', emissiveIntensity: 1.3, roughness: .1 })), p.x, p.y + 3 + Math.random() * 6, p.z); return m; });
   const eels = Array.from({ length: 5 }, (_, n) => { const p = g.spot(45, 110), seg = Array.from({ length: 11 }, (_, i) => g.add(new g.THREE.Mesh(new g.THREE.SphereGeometry(1.1 - i * .085, 10, 8), new g.THREE.MeshStandardMaterial({ color: '#14323d', emissive: '#37ffc8', emissiveIntensity: i % 2 ? .9 : .05 })), p.x, p.y + 8, p.z)); return { seg, a: n * 1.3 }; }); let cd = 0;
   g.tick((dt, t) => {

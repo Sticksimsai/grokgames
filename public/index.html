@@ -9,6 +9,7 @@
 <meta property="og:title" content="Grok Games Studios">
 <meta property="og:description" content="Describe a game and launch it as a coin. Its own Grok agent builds it, and trading fees keep it building.">
 <meta property="og:image" content="share.jpg">
+<meta name="twitter:site" content="@GrokGameStudios">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="share.jpg">
 <meta name="theme-color" content="#000000">
@@ -17,24 +18,26 @@
 </head>
 <body>
 <header class="nav">
-  <a class="brand" href="#home"><svg viewBox="0 0 60 30" aria-hidden="true"><g transform="translate(3.500 1) skewX(-8)"><path d="M26 2.700H9.500L4.700 7.500v13L9.500 25.300H23.300V14H14"/><path d="M54 2.700H37.500l-4.800 4.800v13l4.800 4.800H51.300V18.600"/><path class="tongue" d="M42 14h12"/></g></svg><span>Grok Games Studios</span></a>
-  <nav aria-label="Main"><a href="#feed" data-nav="feed">Games</a><a href="#launch" data-nav="launch">Launch</a><a href="#docs" data-nav="docs">Docs</a></nav>
-  <button id="wallet" class="link">Connect wallet</button>
+  <a class="brand" href="#home"><svg viewBox="0 0 60 30" aria-hidden="true"><g transform="translate(3.500 1) skewX(-8)"><path pathLength="1" d="M26 2.700H9.500L4.700 7.500v13L9.500 25.300H23.300V14H14"/><path pathLength="1" d="M54 2.700H37.500l-4.800 4.800v13l4.800 4.800H51.300V18.600"/><path class="bar" pathLength="1" d="M54 14H42"/></g></svg><span>Grok Games Studios</span></a>
+  <nav id="menu" aria-label="Main"><a href="#feed" data-nav="feed">Games</a><a href="#launch" data-nav="launch">Launch</a><a href="#docs" data-nav="docs">Docs</a><a href="https://x.com/GrokGameStudios" target="_blank" rel="noopener" aria-label="Grok Games Studios on X">X</a></nav>
+  <button id="wallet" class="wallet"><i></i><span>Connect wallet</span></button>
+  <button id="burger" aria-label="Menu" aria-expanded="false" aria-controls="menu"><i></i><i></i></button>
 </header>
 <main>
   <section id="pad" class="scene" aria-label="Grok Games Studios">
-    <iframe id="world" title="Live 3D scene" src="games/roam.html#mars-rover-auto-demo-bare" sandbox="allow-scripts" tabindex="-1"></iframe>
+    <video muted loop playsinline preload="auto" poster="posters/mars.jpg"></video><video muted loop playsinline preload="auto"></video>
     <div class="words">
       <svg id="mark" viewBox="0 0 60 30" aria-hidden="true"><g transform="translate(3.500 1) skewX(-8)"><path pathLength="1" d="M26 2.700H9.500L4.700 7.500v13L9.500 25.300H23.300V14H14"/><path pathLength="1" d="M54 2.700H37.500l-4.800 4.800v13l4.800 4.800H51.300V18.600"/><path class="bar" pathLength="1" d="M54 14H42"/></g></svg>
-      <h1>You describe the game.<br>Grok builds and runs it.</h1>
-      <p>Grok writes the code, plays the build, fixes what's broken and ships the next version. The coin's trading fees pay for its time.</p>
-      <p id="eg" aria-hidden="true"></p>
-      <div class="go"><a class="btn" href="#launch">Launch a game</a><button type="button" class="link" id="use">Use this idea</button></div>
+      <h1><span class="ln"><span>You describe the game.</span></span><span class="ln"><span>Grok builds and runs it.</span></span></h1>
+      <p class="sub">Grok writes the code, plays the build, fixes what's broken and ships the next version. The coin's trading fees pay for its time.</p>
+      <form id="ask-hero" class="prompt"><label class="sr" for="hero-idea">Describe your game</label><input id="hero-idea" maxlength="300" autocomplete="off" enterkeyhint="go"><button class="btn solid">Launch</button></form>
+      <p class="hint">Type your own idea, or leave it empty to launch the one shown.</p>
     </div>
+    <div id="reel" class="reel" role="tablist" aria-label="Worlds"></div>
   </section>
   <div id="view"></div>
 </main>
-<footer><span>Grok Games Studios</span><span id="strip"></span><span>Independent project. Not made by or connected to xAI or SpaceX.</span></footer>
+<footer><span>Grok Games Studios</span><a class="in" href="https://x.com/GrokGameStudios" target="_blank" rel="noopener">@GrokGameStudios</a><span id="strip"></span><span>Independent project. Not made by or connected to xAI or SpaceX.</span></footer>
 <div id="count-down" hidden aria-live="assertive"></div>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

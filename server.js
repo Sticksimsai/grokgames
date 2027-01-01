@@ -15,7 +15,7 @@ const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || proc
 const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
 const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit'], RIDES = ['rover', 'car', 'ship', 'runner'];
 const SAMPLES = JSON.parse(readFileSync(`${ROOT}/public/samples.json`, 'utf8'));
-const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp4: 'video/mp4' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // ---- sessions: sign a short message with the wallet, get a token ----
@@ -103,7 +103,9 @@ const picture = (res, b64) => { if (!b64) throw fail(404, 'No picture.'); res.wr
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 function file(req, res, root, rel, headers = {}) {
   const f = path.resolve(root, '.' + path.posix.normalize('/' + rel)); if (!f.startsWith(path.resolve(root) + path.sep) || !existsSync(f) || !statSync(f).isFile()) throw fail(404, 'Not found.');
-  res.writeHead(200, { 'content-type': MIME[path.extname(f).slice(1)] || 'application/octet-stream', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', ...headers }); createReadStream(f).pipe(res);
+  const size = statSync(f).size, h = { 'content-type': MIME[path.extname(f).slice(1)] || 'application/octet-stream', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'accept-ranges': 'bytes', ...headers }, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) { const start = m[1] ? +m[1] : Math.max(0, size - +m[2]), end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1; if (start > end || start >= size) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); } res.writeHead(206, { ...h, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 }); return createReadStream(f, { start, end }).pipe(res); }
+  res.writeHead(200, { ...h, 'content-length': size }); createReadStream(f).pipe(res);
 }
 async function readBody(req) { let s = '', n = 0; for await (const c of req) { if ((n += c.length) > 1_400_000) throw fail(413, 'That is too big.'); s += c; } try { const b = JSON.parse(s || '{}'); return b && typeof b === 'object' ? b : {}; } catch { throw fail(400, 'Bad request.'); } }
 
@@ -130,6 +132,7 @@ http.createServer(async (req, res) => {
     if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });
     if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });
     if (p === '/index.html') { res.writeHead(301, { location: '/' }); return res.end(); }
+    if (/^\/video\//.test(p)) return file(req, res, `${ROOT}/public`, p, { 'cache-control': 'public, max-age=86400' });
     if (/^\/(launch|feed|docs(\/[a-z-]+)?|coin\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end(page); }
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }

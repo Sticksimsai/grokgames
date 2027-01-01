@@ -3,7 +3,7 @@ const [w0, r0] = location.hash.slice(1).split('-');
 const cfg = { title: 'Free roam', world: w0 || 'mars', ride: r0 || 'rover', keepWorld: true, hint: 'The agent is still building. Have a look around.',
   onSet(d, g, play) { if (d.ride) cfg.ride = d.ride; if (d.world && d.world !== cfg.world) { cfg.world = d.world; g.setWorld(d.world); } play(); } };
 boot(cfg, g => {
-  const fly = cfg.ride === 'ship' || cfg.world === 'orbit', make = g.models[cfg.ride] || g.models.rover, o = g.add(make());
+  const fly = cfg.ride === 'ship' || cfg.world === 'orbit', make = cfg.world === 'reef' && cfg.ride === 'ship' ? g.models.sub : g.models[cfg.ride] || g.models.rover, o = g.add(make());
   const gy = g.world === 'orbit' ? 0 : g.heightAt(0, 0); o.position.y = gy + (fly ? 9 : 0);
   const demo = location.hash.includes('demo'); g.chase(o, { dist: cfg.ride === 'runner' ? 6 : 10, height: demo ? 3.4 : 3.6, look: demo ? (innerWidth < innerHeight ? -1.7 : 1.2) : 1.5 });
   g.drive(o, { kind: fly ? 'fly' : undefined });
