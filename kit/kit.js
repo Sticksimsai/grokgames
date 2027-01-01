@@ -313,7 +313,7 @@ const models = {
 // A world is a preset name, or an object that starts from a preset ({ like }) and changes its sky, light, ground and scenery.
 const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c), hex = (c, d) => isHex(c) ? c : d, num = (n, d, lo, hi) => typeof n === 'number' && Number.isFinite(n) ? clamp(n, lo, hi) : d;
 function worldSpec(v) {
-  if (!v || typeof v !== 'object') return { name: WORLDS[v] ? v : 'mars', w: WORLDS[v] || WORLDS.mars, own: null, back: WORLDS[v] ? v : 'mars' };
+  if (!v || typeof v !== 'object') return { name: WORLDS[v] ? v : 'mars', w: WORLDS[v] || WORLDS.mars, own: null, back: v === 'reef' ? null : WORLDS[v] ? v : 'mars' };
   const name = WORLDS[v.like] ? v.like : 'mars', b = WORLDS[name], sky = Array.isArray(v.sky) ? v.sky : [], gr = Array.isArray(v.ground) ? v.ground : [], w = { ...b };
   w.top = hex(sky[0], b.top); w.low = hex(sky[1], b.low); w.sun = hex(v.sun, b.sun); w.sunI = num(v.sunPower, b.sunI, 0, 6); w.amb = num(v.ambient, b.amb, .2, 3);
   if (typeof v.sunHeight === 'number' || typeof v.sunTurn === 'number') { const el = num(v.sunHeight, .3, .03, 1) * 1.45, az = num(v.sunTurn, 220, -720, 720) * Math.PI / 180; w.sunPos = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)]; }
@@ -321,7 +321,7 @@ function worldSpec(v) {
   if (b.ground) { w.ground = [hex(gr[0], b.ground[0]), hex(gr[1], b.ground[1]), hex(gr[2], b.ground[2])]; if (name !== 'neon') w.hill = num(v.hills, b.hill, 0, 22); }
   if (v.dust === null || v.dust === false) w.dust = null; else if (b.dust) w.dust = hex(v.dust, b.dust);
   const props = Array.isArray(v.props) ? v.props.filter(q => q && typeof q === 'object').slice(0, 8).map(q => ({ kind: String(q.kind), count: Math.round(num(q.count, 24, 1, 90)), color: isHex(q.color) ? q.color : null, size: num(q.size, 1, .3, 4) })) : null;
-  return { name, w, back: v.backdrop === false ? null : BACKS.includes(v.backdrop) ? v.backdrop : name, own: { props, stars: !!v.stars, water: v.water && typeof v.water === 'object' ? { level: num(v.water.level, 0, -30, 30), color: hex(v.water.color, '#1c6f8c') } : null, signs: Array.isArray(v.signs) ? v.signs.filter(isHex).slice(0, 5) : [] } };
+  return { name, w, back: v.backdrop === false ? null : BACKS.includes(v.backdrop) ? v.backdrop : name === 'reef' ? null : name, own: { props, stars: !!v.stars, water: v.water && typeof v.water === 'object' ? { level: num(v.water.level, 0, -30, 30), color: hex(v.water.color, '#1c6f8c') } : null, signs: Array.isArray(v.signs) ? v.signs.filter(isHex).slice(0, 5) : [] } };
 }
 function starField(n = 3200) { const p = new Float32Array(n * 3), c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { new THREE.Vector3().randomDirection().multiplyScalar(820).toArray(p, i * 3); const b = .25 + Math.random() ** 5 * 1.6, k = Math.random(); c.set([b * (k > .8 ? 1.1 : .9), b * .95, b * (k < .3 ? 1.25 : .95)], i * 3); } const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3)); sg.setAttribute('color', new THREE.BufferAttribute(c, 3)); return new THREE.Points(sg, new THREE.PointsMaterial({ vertexColors: true, size: 2.1, map: soft(), transparent: true, depthWrite: false, sizeAttenuation: false, fog: false })); }
 // the art kit: detailed models the site hosts. A built-in model that has one is drawn first as usual, then swapped for the detailed one when it has arrived,
