@@ -104,3 +104,16 @@ test('cutscenes: Grok video is submitted, polled and downloaded through OpenRout
     broken = true; await assert.rejects(makeClip('x', 'abc-2'), /Grok video 404/);
   } finally { srv.close(); for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k]; Object.assign(process.env, old); }
 });
+
+test('studio before launch: the fuel payment creates no coin, the later launch asks for no second payment, and spoken orders turn into editor jobs', async () => {
+  const user = Keypair.generate(), mint = sol.newWallet(), agent = sol.newWallet(), bh = Keypair.generate().publicKey.toBase58(), sign = t => { t.partialSign(user); return t.serialize({ requireAllSignatures: false }).toString('base64'); };
+  const fund = await sol.fundTx({ creator: user.publicKey.toBase58(), agent: agent.address }, bh), ft = sol.finishTx(sign(Transaction.from(Buffer.from(fund.tx, 'base64'))), fund.message, null);
+  assert.equal(ft.instructions.length, 1); assert.ok(ft.instructions[0].programId.equals(SystemProgram.programId)); assert.equal(ft.instructions[0].keys[1].pubkey.toBase58(), agent.address);
+  const away = Transaction.from(Buffer.from(fund.tx, 'base64')); away.instructions[0] = SystemProgram.transfer({ fromPubkey: user.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 1 }); assert.throws(() => sol.finishTx(sign(away), fund.message, null), /not the one/);
+  const args = { name: 'Last Tow', ticker: 'TOW', uri: 'https://grokgames.studio/meta/aaaaaaaaaaaa.json', mint: mint.address, creator: user.publicKey.toBase58(), agent: agent.address, fuel: 0 };
+  const go = await sol.launchTx(args, bh), lt = sol.finishTx(sign(Transaction.from(Buffer.from(go.tx, 'base64'))), go.message, mint.secret); assert.equal(lt.instructions.length, 3); assert.ok(!lt.instructions.some(i => i.programId.equals(SystemProgram.programId)));
+  assert.throws(() => sol.finishTx(sign(Transaction.from(Buffer.from(fund.tx, 'base64'))), go.message, mint.secret), /not the one/);
+  const { readChat } = await import('../lib/agent.js'), a = readChat('On it.\nPLACE: 5 rocks\nPLACE: 40 x Lava Geyser!\nPLACE: tree\nSELECTED: remove it\nSELECTED: explode\nLEVEL: new\nLEVEL: next\nSHOW: play\nSHOW: wallet');
+  assert.deepEqual(a.hands, [{ kind: 'PLACE', n: 5, thing: 'rocks' }, { kind: 'PLACE', n: 12, thing: 'lava geyser' }, { kind: 'PLACE', n: 1, thing: 'tree' }, { kind: 'SELECTED', do: 'remove' }, { kind: 'LEVEL', do: 'new' }, { kind: 'SHOW', do: 'play' }]); assert.equal(a.reply, 'On it.');
+  assert.equal(readChat('PLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock').hands.length, 4); assert.equal(readChat('PLACE: 3 gem').reply, 'Done.');
+});
