@@ -41,3 +41,12 @@ test('the agent loop picks up a queued coin by itself', async () => {
   assert.equal(c.version, 1); assert.equal(c.status, 'live');
 });
 test.after(() => { fake.close(); setTimeout(() => process.exit(), 200); });
+
+test('updates: the agent carries its own plan forward, rotates focus, and builds sooner with more fuel', async () => {
+  const { readReply, waitMinutes } = await import('../lib/agent.js'), { update, focusOf } = await import('../lib/prompts.js');
+  const r = readReply('NOTE: added drones\nNEXT: give the drones a boss\n```js\n' + 'x'.repeat(300) + '\n```');
+  assert.equal(r.note, 'added drones'); assert.equal(r.plan, 'give the drones a boss');
+  assert.notEqual(focusOf(1)[0], focusOf(2)[0]); assert.equal(focusOf(1)[0], focusOf(6)[0]);
+  const p = update({ version: 3, prompt: 'rovers' }, 'boot()', null, 'give the drones a boss'); assert.match(p, /give the drones a boss/); assert.match(p, new RegExp(focusOf(3)[0]));
+  assert.ok(waitMinutes(30) < waitMinutes(10) && waitMinutes(10) < waitMinutes(4) && waitMinutes(4) < waitMinutes(1));
+});
