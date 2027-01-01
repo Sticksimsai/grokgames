@@ -63,3 +63,12 @@ test('cutscene: submits to Higgsfield, polls, downloads the MP4, and refuses a s
   evil = true; await assert.rejects(cutscene('x', 'abc-2'), /another host/); srv.close();
   const { readReply } = await import('../lib/agent.js'); assert.equal(readReply('NOTE: a\nNEXT: b\nSCENE: A rover crests a dune.\n```js\n' + 'x'.repeat(300) + '\n```').scene, 'A rover crests a dune.');
 });
+
+test('studio: chat replies split into talk and a build order, and a hand-made layout turns into instructions', async () => {
+  const { readChat } = await import('../lib/agent.js'), { layoutNote, update } = await import('../lib/prompts.js');
+  const a = readChat('Sure, drones get quicker.\nBUILD: Raise drone speed from 14 to 20 and add a shielded boss on wave five.'); assert.equal(a.reply, 'Sure, drones get quicker.'); assert.match(a.order, /shielded boss/);
+  const b = readChat('They chase whatever you are towing.'); assert.equal(b.order, null); assert.match(b.reply, /towing/);
+  const note = layoutNote([{ i: 0, m: 'rover', from: [0, 0], p: [10, 1, -12], r: 1, s: 2 }, { i: 3, del: 1, m: 'cell' }, { add: 'gate', c: '#ff5ad0', p: [4, 0, -30], r: 0, s: 1 }]);
+  assert.match(note, /rover that is number 1/); assert.match(note, /remove the cell that is number 4/); assert.match(note, /add a gate colored #ff5ad0/); assert.equal(layoutNote([]), '');
+  assert.match(update({ version: 2, prompt: 'x', devAsked: true }, 'boot()', 'faster drones', null, note), /comes from the launcher/);
+});
