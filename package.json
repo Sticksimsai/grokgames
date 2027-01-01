@@ -1,5 +1,5 @@
 {
-  "name": "hotfire",
+  "name": "grok-games-studios",
   "version": "1.0.0",
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -10,7 +10,6 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource/barlow": "^6.0.2",
-    "@fontsource/barlow-condensed": "^6.0.2",
     "@pump-fun/pump-sdk": "^4.3.2",
     "@solana/web3.js": "^1.99.0",
     "acorn": "^8.19.2",

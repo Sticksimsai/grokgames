@@ -1,4 +1,4 @@
-// Hotfire game kit. Every game is this file plus one short script that calls boot(config, setup).
+// Grok Games Studios game kit. Every game is this file plus one short script that calls boot(config, setup).
 // The server puts both in the same <script type="module">, so games never import anything.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -23,7 +23,7 @@ const noise = (x, y) => {
   const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
-const say = (type, data = {}) => { try { parent.postMessage({ hotfire: type, ...data }, '*'); } catch {} };
+const say = (type, data = {}) => { try { parent.postMessage({ ggs: type, ...data }, '*'); } catch {} };
 addEventListener('error', e => say('error', { message: String(e.message).slice(0, 300) }));
 addEventListener('unhandledrejection', e => say('error', { message: String(e.reason).slice(0, 300) }));
 
@@ -39,8 +39,8 @@ function makeHud() {
   .hp{position:absolute;left:18px;bottom:18px;width:min(180px,34vw)} .hp i{display:block;height:4px;background:#fff;transition:width .2s} .hp b{display:block;height:4px;background:rgba(255,255,255,.25)}
   .hp span{display:block;margin-bottom:6px;font-size:13px}
   .msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:10px;padding:20px;background:linear-gradient(transparent,rgba(0,0,0,.55));pointer-events:auto;cursor:pointer}
-  .msg h1{margin:0;font-size:clamp(30px,9vw,72px);line-height:.95;text-transform:uppercase;font-weight:700}
-  .msg p{margin:0;max-width:34ch;font-weight:500} .msg button{margin-top:8px;border:1.5px solid #fff;background:transparent;color:#fff;font:inherit;padding:12px 30px;cursor:pointer}
+  .msg h1{margin:0;font-size:clamp(28px,6vw,56px);line-height:1.05;text-transform:uppercase;font-weight:700}
+  .msg p{margin:0;max-width:34ch;font-weight:500} .msg button{margin-top:8px;border:2px solid #fff;background:transparent;color:#fff;font:inherit;font-size:14px;letter-spacing:.09em;text-transform:uppercase;padding:15px 34px;cursor:pointer}
   .msg button:hover,.msg button:focus-visible{background:#fff;color:#000;text-shadow:none}
   .pad{position:absolute;bottom:22px;pointer-events:auto;border:1.5px solid rgba(255,255,255,.5);border-radius:50%;display:none}
   .stick{left:22px;width:116px;height:116px} .stick i{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.7)}
@@ -232,7 +232,7 @@ function boot(cfg, setup) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.prepend(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 2000), comp = new EffectComposer(renderer), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .5, .6, .92);
   comp.addPass(new RenderPass(scene, camera)); comp.addPass(bloom); comp.addPass(new OutputPass());
-  const fit = () => { const w = innerWidth || 640, h = innerHeight || 360; renderer.setSize(w, h); comp.setSize(w, h); camera.aspect = w / h; camera.fov = w < h ? 76 : 62; camera.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
+  let fw = 0, fh = 0; const fit = () => { const w = innerWidth || 640, h = innerHeight || 360; fw = innerWidth; fh = innerHeight; renderer.setSize(w, h); comp.setSize(w, h); camera.aspect = w / h; camera.fov = w < h ? 76 : 62; camera.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
 
   let world, state = 'idle', ticks = [], t = 0, score = 0, hp = 100, chase = null, shake = 0, shots = [], bits = [], owned = new THREE.Group(), follow = new THREE.Vector3();
   const setWorld = n => { if (world) { scene.remove(world.root); world.dispose(); } world = buildWorld(n); scene.add(world.root); scene.fog = new THREE.Fog(world.w.low, ...world.w.fog); bloom.strength = n === 'neon' ? .6 : .38; };
@@ -292,9 +292,9 @@ function boot(cfg, setup) {
 
   reset(); if (auto) play(); else overlay(cfg.title || 'Ready', cfg.hint || 'WASD or arrows to move. Space to boost. F or click to fire.', 'Play');
   let last = performance.now(), visible = true, frames = 0; const at = new THREE.Vector3(), eye = new THREE.Vector3();
-  addEventListener('message', e => { const d = e.data || {}; if (d.hotfire === 'pause') visible = !d.value; if (d.hotfire === 'shot') say('shot', { data: renderer.domElement.toDataURL('image/jpeg', .82) }); if (d.hotfire === 'set' && cfg.onSet) cfg.onSet(d, g, play); });
+  addEventListener('message', e => { const d = e.data || {}; if (d.ggs === 'pause') visible = !d.value; if (d.ggs === 'shot') say('shot', { data: renderer.domElement.toDataURL('image/jpeg', .82) }); if (d.ggs === 'set' && cfg.onSet) cfg.onSet(d, g, play); });
   renderer.setAnimationLoop(now => {
-    const dt = Math.min(.05, (now - last) / 1000); last = now; if (!visible || document.hidden) return; t += dt;
+    const dt = Math.min(.05, (now - last) / 1000); last = now; if (!visible || document.hidden) return; if (innerWidth !== fw || innerHeight !== fh) fit(); t += dt;
     if (state === 'playing') for (const f of ticks) { f(dt, t); if (state !== 'playing') break; }
     for (const s of shots) { s.life -= dt; s.m.position.addScaledVector(s.d, s.v * dt); if (s.life <= 0 || s.m.position.y < world.heightAt(s.m.position.x, s.m.position.z)) { s.life = 0; owned.remove(s.m); } } shots = shots.filter(s => s.life > 0);
     for (const b of bits) { b.life -= dt; b.m.position.addScaledVector(b.v, dt); b.v.multiplyScalar(1 - dt * 2); b.m.rotation.x += dt * 9; b.m.material.opacity = clamp(b.life * 2, 0, 1); if (b.life <= 0) { owned.remove(b.m); b.m.material.dispose(); } } bits = bits.filter(b => b.life > 0);

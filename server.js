@@ -6,9 +6,9 @@ import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import { q, one } from './lib/db.js';
 import { composeGame } from './lib/compose.js';
-import { ask, hasKey, MODEL } from './lib/grok.js';
+import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
-import { startAgents, watch, log, drafts } from './lib/agent.js';
+import { startAgents, watch, log, drafts, LIMITS } from './lib/agent.js';
 import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -21,14 +21,14 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 // ---- sessions: sign a short message with the wallet, get a token ----
 const mac = s => createHmac('sha256', SECRET).update(s).digest('base64url');
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const signIn = (wallet, at) => `Sign in to Hotfire\nWallet: ${wallet}\nTime: ${at}\nThis does not send a transaction.`;
+const signIn = (wallet, at) => `Sign in to Grok Games Studios\nWallet: ${wallet}\nTime: ${at}\nThis does not send a transaction.`;
 function who(req) { const [w, exp, m] = (req.headers.authorization || '').replace('Bearer ', '').split('.'); return m && +exp > Date.now() && same(m, mac(`${w}.${exp}`)) ? w : null; }
 const must = req => who(req) || (() => { throw fail(401, 'Connect your wallet first.'); })();
 
 // ---- rate limits, per wallet or per address ----
 const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.until < Date.now()) hits.delete(k); }, 60_000).unref();
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
-const ip = req => (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
+const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
 const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
@@ -37,11 +37,12 @@ const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e
 const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
 
 const api = {
-  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: MODEL, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null }),
+  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null }),
   'GET /api/feed': async () => {
     const coins = (await q(`select ${COLS} from coins c where ${SHOWN} order by c.created desc limit 60`)).map(shape);
     const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
-    return { coins, posts, samples: SAMPLES };
+    const stats = await one(`select (select count(*)::int from coins c where ${SHOWN}) coins, (select count(*)::int from builds) builds, (select coalesce(sum(spent_usd),0) from coins) spent, (select count(*)::int from coins where status='building') building`);
+    return { coins, posts, samples: SAMPLES, stats };
   },
   'GET /api/coins/:id': async (req, id) => {
     const c = await one(`select ${COLS} from coins c where c.id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.');
@@ -90,8 +91,9 @@ setInterval(async () => { try { for (const c of await q(`select id,launch_sig fr
 
 // ---- games run with no access to the site, the wallet or the network ----
 const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${SITE} http://localhost:${PORT}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
-const SITE_CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`;
+const SITE_CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 const game = (res, code, title) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title)); };
+const page = readFileSync(`${ROOT}/public/index.html`, 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8"><base href="/">').replaceAll('content="share.jpg"', `content="${SITE}/share.jpg"`);
 const sampleCode = Object.fromEntries(readdirSync(`${ROOT}/samples`).map(f => [f.slice(0, -3), readFileSync(`${ROOT}/samples/${f}`, 'utf8')]));
 const picture = (res, b64) => { if (!b64) throw fail(404, 'No picture.'); res.writeHead(200, { 'content-type': MIME.jpg, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }); res.end(Buffer.from(b64, 'base64')); };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -119,10 +121,13 @@ http.createServer(async (req, res) => {
     if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
     if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
     if ((m = /^\/poster\/([0-9a-f]{12})-\d+\.jpg$/.exec(p))) return picture(res, (await one('select poster from coins where id=$1', m[1]))?.poster?.split(',')[1]);
-    if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/#coin-${c.id}`, showName: true }); }
+    if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/coin/${c.id}`, showName: true }); }
     if (p === '/vendor/web3.js') return file(req, res, `${ROOT}/node_modules/@solana/web3.js/lib`, 'index.iife.min.js');
     if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });
     if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });
-    return file(req, res, `${ROOT}/public`, p === '/' ? 'index.html' : p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
+    if (p === '/index.html') { res.writeHead(301, { location: '/' }); return res.end(); }
+    if (/^\/(launch|feed|docs(\/[a-z-]+)?|coin\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end(page); }
+    return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
-}).listen(PORT, () => { console.log(`Hotfire on ${SITE}  model=${MODEL}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
+}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
+process.on('SIGTERM', () => process.exit(0));

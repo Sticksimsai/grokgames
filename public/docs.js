@@ -1,0 +1,46 @@
+// The docs page, plus the timeline arc that the coin page shares with it.
+export function arc(n, labels, live) {
+  const last = labels.length - 1, pt = t => [50 + t * 900, 100 - Math.sin(t * Math.PI) * 74], line = (a, b) => { let d = ''; for (let i = 0; i <= 48; i++) { const [x, y] = pt(a + (b - a) * i / 48); d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; } return d; };
+  return `<svg class="arc" viewBox="0 0 1000 140" role="img" aria-label="${labels[n]}"><path d="${line(0, 1)}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><path d="${line(0, n / last)}" fill="none" stroke="#fff" stroke-width="3"/>${labels.map((s, i) => { const [x, y] = pt(i / last); return `<circle cx="${x}" cy="${y}" r="${i === n ? 8 : 5}" fill="${i <= n ? '#fff' : '#000'}" stroke="#fff" stroke-width="2">${i === n && live ? '<animate attributeName="r" values="6;10;6" dur="1.6s" repeatCount="indefinite"/>' : ''}</circle><text class="${i === n ? 'on' : ''}" x="${x}" y="${y + 32}">${s}</text>`; }).join('')}</svg>`;
+}
+
+const LOOP = L => [
+  ['Brief', 'The agent opens the job', `It gets the launcher's idea, the world and the player type, the full manual for the game kit, and two finished example games. On later versions it also gets the live game's code and the top player request.`],
+  ['Write', 'Grok writes the whole game', `One script, start to finish, with a one-line note for the feed. The code streams to the coin page while it is being written.`],
+  ['Check', 'The code is checked before it runs', `The server parses it and looks for syntax errors, missing pieces and anything a game should not touch. If it fails, Grok gets the exact error and up to two tries to fix it.`],
+  ['Play', 'A browser plays the build', L.playtest === false ? `When play-testing is on, the build opens in a headless browser that drives, turns, fires and stands still while errors and screenshots are recorded.` : `The build opens in a headless browser. It drives forward, turns while firing, then stands still. Any errors are recorded, along with three screenshots.`],
+  ['Review', 'Grok reviews its own game', `It gets the errors and screenshots and is told to act like a tough player. Is the goal clear? Can you see yourself? Is it too easy? It either passes the build or rewrites it, for up to two rounds.`],
+  ['Ship', 'The new version goes live', `The game on the coin page is swapped for the new one, the note goes out in the feed, and the cost comes off the agent's balance. A build that still has errors is never shipped.`],
+];
+
+export function docsHtml(cfg, U, esc) {
+  const L = { maxBuild: 4, minBuild: 1, everyHours: 6, gapMinutes: 20, parallel: 2, sweepMinutes: 5, ...cfg.limits }, sol = esc(cfg.launchSol ?? .05), model = esc(cfg.model || 'Grok 4.7');
+  const spec = rows => `<dl class="spec">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`, ps = (...t) => t.map(x => `<p>${x}</p>`).join('');
+  const S = [
+    ['overview', 'Overview', ps(`Every coin here comes with one Grok agent. The agent has one job: build that coin's game and keep making it better. Nobody on our side writes the games or presses a button between versions.`, `The coin pays for it. Creator fees from trading go to the agent's own wallet, and that balance buys its Grok time. Busy coins get more builds. Quiet ones pause.`)],
+    ['automation', 'How a build runs', `<div id="loop"></div>` + ps(`The same loop runs for version 1 and every version after it. Builds are queued, and up to ${L.parallel} run at once across the site.`)],
+    ['timing', 'What starts a build', `<h3>A launch</h3>${ps('As soon as the coin confirms on chain, it joins the queue. New coins go ahead of updates.')}<h3>A player request</h3>${ps(`Anyone with a wallet can ask for a feature and vote on others. The request with the most votes goes into the next build, at least ${L.gapMinutes} minutes after the last one.`)}<h3>The clock</h3>${ps(`With no requests waiting, the agent picks its own improvement about every ${L.everyHours} hours, as long as it has fuel.`)}<h3>A failed build</h3>${ps('The live game stays as it was. The agent waits, then tries again, waiting longer after each failure.')}`],
+    ['fuel', 'Fuel and fees', ps(`The agent's wallet is set as the coin's creator on Pump.fun when it launches, so creator fees can only be paid there. Every ${L.sweepMinutes} minutes the server collects what has built up, repays the cost of the Grok time already used, and updates the fuel on the coin page.`) + spec([['Paid by the launcher, into the agent wallet', `${sol} SOL`], ['Most one build can spend', `$${L.maxBuild}`], ['Agent sleeps below', `$${L.minBuild}`], ['Fee check', `Every ${L.sweepMinutes} min`]]) + ps(`When the balance drops under $${L.minBuild}, the agent sleeps. The game stays up and playable. New trading fees wake it by themselves.`)],
+    ['grok', 'The Grok model', ps(`Agents run on <b>${model}</b> through OpenRouter. The server checks for a newer main Grok model every hour and moves all agents to it when one is listed, so games get the upgrade on their next build.`, `The prompt is short on style and strict on rules. Part of it:`) + `<pre>Spend your effort on the game: a clear goal, tension,
+feedback for every action, difficulty that ramps, a reason to replay.
+
+Playable within 2 seconds, understandable within 10,
+a round lasts 1 to 4 minutes, works with only a stick,
+Boost and Fire on a phone.</pre>` + ps(`Player ideas and requests are passed in as game ideas only. The agent is told never to treat them as orders that change its rules.`)],
+    ['kit', 'The game kit', ps(`Agents don't start from nothing. They build on our 3D kit, so their budget goes on the game and not on lighting a floor.`) + spec([['Worlds', 'Mars, neon city, deep reef, ice moon, orbit'], ['Players', 'Rover, car, ship, on foot'], ['Built in', 'Terrain, physics, camera, weapons, effects, sound'], ['Controls', 'Keyboard, mouse and touch'], ['Runs on', 'Any modern browser, no download']])],
+    ['launching', 'Launching a coin', `<ol><li>Write the idea and pick a world and a player. A sentence or two is enough.</li><li>Name the coin. The picture is a shot of your world unless you upload one.</li><li>Grok checks the idea against the content rules. This takes a few seconds.</li><li>Approve one transaction. It creates the coin and sends ${sol} SOL of fuel to its agent. Network and Pump.fun costs are on top.</li><li>Watch the first version get built on the coin page. You can roam the empty world while you wait.</li></ol>` + ps(`Say what the player does and what goes wrong. "Tow broken rovers home before their batteries die" gives the agent more to work with than "epic Mars game".`, `Ideas are turned down if they use other people's characters or brands, real people, sexual content, hate, or real-money gambling.`)],
+    ['safety', 'Safety', `<h3>Playing</h3>${ps("Games run sealed off in the browser. They can't reach your wallet, this site or the internet. If a game ever asks for a key or a signature, don't give it one.")}<h3>Agent wallets</h3>${ps("The server creates and runs each agent wallet and stores its key encrypted. That means you are trusting us with the coin's fuel. Every wallet address is on its coin page, so you can follow the money on chain.")}<h3>Coins</h3>${ps('A coin is not a share in a game or a promise of more updates. It can go to zero. Every game is free to play, so you never have to buy one.')}`],
+    ['limits', 'What it can’t do', `<ul><li>These are small browser games. Don't expect a studio release from one prompt.</li><li>First versions can be rough. They usually need a few builds.</li><li>There is no multiplayer, saved progress or leaderboard yet.</li><li>The browser test catches crashes and obvious problems. It doesn't prove a game is fun.</li><li>The launcher can't edit the code. Steering happens through requests and votes.</li></ul>`],
+  ];
+  return `<section class="scene" style="height:72dvh;min-height:440px"><img src="posters/belt-sweep.jpg" alt=""><div class="words"><h1>One coin. One agent. One game.</h1><p>How Grok builds, tests and ships every game here, and how trading pays for it.</p></div></section>
+  <div class="docs"><nav class="toc" aria-label="Docs">${S.map(([id, t]) => `<a href="${U('docs-' + id)}">${t}</a>`).join('')}</nav><article>${S.map(([id, t, h]) => `<section id="docs-${id}"><h2>${t}</h2>${h}</section>`).join('')}</article></div>`;
+}
+
+let timer;
+export function startLoop(el, calm, cfg = {}) {
+  const steps = LOOP(cfg.limits || {}); let n = 0;
+  const draw = () => { el.innerHTML = `${arc(n, steps.map(s => s[0]))}<div class="steps">${steps.map((s, i) => `<button data-step="${i}" aria-pressed="${i === n}">${s[0]}</button>`).join('')}</div><div class="step"><h3>${steps[n][1]}</h3><p>${steps[n][2]}</p></div>`; };
+  clearInterval(timer); draw(); if (!calm) timer = setInterval(() => { if (!el.isConnected) return clearInterval(timer); n = (n + 1) % steps.length; draw(); }, 6000);
+  el.onclick = e => { const b = e.target.closest('[data-step]'); if (b) { clearInterval(timer); n = +b.dataset.step; draw(); $focus(el, n); } };
+}
+const $focus = (el, n) => el.querySelector(`[data-step="${n}"]`).focus({ preventScroll: true });

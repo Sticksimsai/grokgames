@@ -1,4 +1,4 @@
-# Hotfire
+# Grok Games Studios
 
 A launchpad where every coin has its own Grok agent that builds a 3D browser game. Creator fees pay for the agent.
 
@@ -14,7 +14,7 @@ Needs Node 22. Copy `.env.example` for the settings (`node --env-file=.env serve
 ## How a coin works
 
 1. The launcher signs one transaction: Pump.fun `create_v2` plus `LAUNCH_SOL` to a fresh agent wallet. That wallet is set as the coin's creator, so creator fees can only go there.
-2. `lib/agent.js` writes the game with Grok, checks it, plays it in headless Chrome, sends errors and screenshots back to Grok, and ships it.
+2. `lib/agent.js` writes the game with Grok (through OpenRouter, newest main model), checks it, plays it in headless Chrome, sends errors and screenshots back to Grok, and ships it.
 3. Every few minutes `lib/solana.js` claims creator fees, repays the treasury for Grok spend and updates the fuel balance.
 4. The most voted player request goes into the next build. Under `MIN_BUILD_USD` the agent sleeps until fees arrive.
 

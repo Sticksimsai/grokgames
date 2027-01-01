@@ -1,17 +1,16 @@
+# After the first deploy, add these on the service's Environment page (kept out of this file so a sync never overwrites them):
+# OPENROUTER_API_KEY, SOLANA_RPC_URL, TREASURY_WALLET, and LAUNCHES_LIVE=true when you are ready.
 services:
   - type: web
-    name: hotfire
+    name: grok-games-studios
     runtime: docker
-    plan: standard # Chromium play-tests need about 2 GB
+    plan: standard # the browser play-tests need about 2 GB
+    numInstances: 1
     healthCheckPath: /healthz
     envVars:
-      - { key: DATABASE_URL, fromDatabase: { name: hotfire-db, property: connectionString } }
+      - { key: DATABASE_URL, fromDatabase: { name: grok-games-db, property: connectionString } }
       - { key: SESSION_SECRET, generateValue: true }
       - { key: WALLET_SECRET, generateValue: true } # unlocks every agent wallet: back it up, never change it
-      - { key: XAI_API_KEY, sync: false }
-      - { key: SOLANA_RPC_URL, sync: false }
-      - { key: TREASURY_WALLET, sync: false }
-      - { key: LAUNCHES_LIVE, value: "false" }
 databases:
-  - name: hotfire-db
+  - name: grok-games-db
     plan: basic-256mb

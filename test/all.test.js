@@ -3,10 +3,12 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import ht
 const need = createRequire(import.meta.url), { Transaction, Keypair, SystemProgram, ComputeBudgetProgram } = need('@solana/web3.js');
 const good = readFileSync(new URL('../samples/dust-run.js', import.meta.url), 'utf8'), asked = [];
 const script = ['NOTE: first go\n```js\nimport x from "y";\n' + good + '\n```', 'NOTE: Rover, dunes, ten cells.\n```js\n' + good + '\n```', 'LGTM', 'NOTE: Added a boss.\n```js\n' + good.replace('time = 95', 'time = 80') + '\n```', 'LGTM'];
-const fake = http.createServer(async (req, res) => { let b = ''; for await (const c of req) b += c; asked.push(JSON.parse(b)); const t = script.shift(); res.writeHead(200, { 'content-type': 'text/event-stream' }); for (let i = 0; i < t.length; i += 500) res.write(`event: x\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: t.slice(i, i + 500) })}\n\n`); res.end(`data: ${JSON.stringify({ type: 'response.completed', response: { usage: { input_tokens: 20000, output_tokens: 5000, input_tokens_details: { cached_tokens: 10000 } } } })}\n\n`); });
+const m = (id, created, out = 6e-6) => ({ id, name: 'xAI: ' + id.split('/')[1], created, context_length: 5e5, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, pricing: { prompt: '0.000002', completion: String(out), input_cache_read: '0.0000005' } });
+const LIST = [m('x-ai/grok-4.20', 10), m('x-ai/grok-4.7', 30), m('x-ai/grok-4.7-fast', 40), m('openai/gpt-9', 99)];
+const fake = http.createServer(async (req, res) => { if (req.url === '/models') return res.end(JSON.stringify({ data: LIST })); let b = ''; for await (const c of req) b += c; asked.push(JSON.parse(b)); const t = script.shift(); res.writeHead(200, { 'content-type': 'text/event-stream' }); for (let i = 0; i < t.length; i += 500) res.write(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: t.slice(i, i + 500) } }] })}\n\n`); res.end(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 20000, completion_tokens: 5000, cost: .055 } })}\n\ndata: [DONE]\n\n`); });
 await new Promise(r => fake.listen(0, r));
-Object.assign(process.env, { XAI_BASE_URL: `http://localhost:${fake.address().port}`, XAI_API_KEY: 'test', WALLET_SECRET: 'test-secret', DATA_DIR: mkdtempSync(tmpdir() + '/hf'), DATABASE_URL: '', CHROME_PATH: '/nope' });
-const { q, one } = await import('../lib/db.js'), { build, watch } = await import('../lib/agent.js'), { checkGame, composeGame } = await import('../lib/compose.js'), { costOf } = await import('../lib/grok.js'), sol = await import('../lib/solana.js');
+Object.assign(process.env, { OPENROUTER_BASE_URL: `http://localhost:${fake.address().port}`, OPENROUTER_API_KEY: 'test', WALLET_SECRET: 'test-secret', DATA_DIR: mkdtempSync(tmpdir() + '/hf'), DATABASE_URL: '', CHROME_PATH: '/nope' });
+const { q, one } = await import('../lib/db.js'), { build, watch } = await import('../lib/agent.js'), { checkGame, composeGame } = await import('../lib/compose.js'), { costOf, newest, current } = await import('../lib/grok.js'), sol = await import('../lib/solana.js');
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
 process.env.CHROME_PATH = '';
 
@@ -14,18 +16,19 @@ test('game checks', () => {
   assert.equal(checkGame(good), null); assert.match(checkGame('boot({}, g => { ' + ' '.repeat(200) + 'fetch("/x") })'), /fetch/); assert.match(checkGame('boot({}, g => {' + ' '.repeat(220)), /Syntax/);
   assert.ok(!composeGame('const a = "</script><script>x";').includes('</script><script>x'));
 });
-test('cost of a call', () => near(costOf({ input_tokens: 50000, output_tokens: 5000, input_tokens_details: { cached_tokens: 40000 } }), .02 + .02 + .03));
+test('cost of a call', () => near(costOf({ prompt_tokens: 50000, completion_tokens: 5000, prompt_tokens_details: { cached_tokens: 40000 } }), .02 + .02 + .03));
+test('picks the newest flagship Grok and moves up by itself', () => { assert.equal(newest(LIST).id, 'x-ai/grok-4.7'); assert.equal(newest([...LIST, m('x-ai/grok-5', 50)]).id, 'x-ai/grok-5'); });
 test('agent fixes a bad script, ships, then builds the top request', async () => {
   await q(`insert into coins(id,name,ticker,prompt,world,ride,creator,agent,agent_secret,status,balance_usd) values('aaaaaaaaaaaa','Dust','DUST','rover game','mars','rover','w','a','s','queued',5)`);
   let streamed = ''; watch('aaaaaaaaaaaa', (k, d) => { if (k === 'code') streamed += d; });
-  await build(await one('select * from coins'), 'http://x'); let c = await one('select * from coins'); assert.equal(c.error, null); assert.equal(c.version, 1); assert.equal(c.status, 'live'); near(c.spent_usd, 3 * .055); near(c.balance_usd, 5 - 3 * .055); assert.ok(streamed.includes('boot(')); assert.match(asked[1].input.at(-1).content, /Syntax|import/);
-  const r = await one(`insert into requests(coin,wallet,body) values('aaaaaaaaaaaa','w','add a boss') returning *`); await build(c, 'http://x'); c = await one('select * from coins'); assert.equal(c.version, 2); assert.equal((await one('select done from requests where id=$1', r.id)).done, 2); assert.match(asked[3].input[1].content, /add a boss/);
+  await build(await one('select * from coins'), 'http://x'); let c = await one('select * from coins'); assert.equal(c.error, null); assert.equal(asked[0].model, 'x-ai/grok-4.7'); assert.equal(c.version, 1); assert.equal(c.status, 'live'); near(c.spent_usd, 3 * .055); near(c.balance_usd, 5 - 3 * .055); assert.ok(streamed.includes('boot(')); assert.match(asked[1].messages.at(-1).content, /Syntax|import/);
+  const r = await one(`insert into requests(coin,wallet,body) values('aaaaaaaaaaaa','w','add a boss') returning *`); await build(c, 'http://x'); c = await one('select * from coins'); assert.equal(c.version, 2); assert.equal((await one('select done from requests where id=$1', r.id)).done, 2); assert.match(asked[3].messages[1].content, /add a boss/);
 });
 test('a build stops at its budget', async () => {
   script.push('NOTE: x\n```js\nbroken(\n```', 'NOTE: y\n```js\n' + good + '\n```'); await q(`update coins set balance_usd=.05`); await build(await one('select * from coins'), 'http://x'); const c = await one('select * from coins'); assert.match(c.error, /budget/); assert.equal(c.version, 2); assert.equal(script.length, 1);
 });
 test('launch transaction: fits, pays the agent, and refuses tampering', async () => {
-  const user = Keypair.generate(), mint = sol.newWallet(), agent = sol.newWallet(), args = { name: 'X'.repeat(32), ticker: 'ABCDEFGHIJ', uri: 'https://hotfire-launchpad.onrender.com/meta/aaaaaaaaaaaa.json', mint: mint.address, creator: user.publicKey.toBase58(), agent: agent.address };
+  const user = Keypair.generate(), mint = sol.newWallet(), agent = sol.newWallet(), args = { name: 'X'.repeat(32), ticker: 'ABCDEFGHIJ', uri: 'https://grok-games-studios.onrender.com/meta/aaaaaaaaaaaa.json', mint: mint.address, creator: user.publicKey.toBase58(), agent: agent.address };
   const { tx, message } = await sol.launchTx(args, Keypair.generate().publicKey.toBase58()), sign = t => { t.partialSign(user); return t.serialize({ requireAllSignatures: false }).toString('base64'); };
   const done = sol.finishTx(sign(Transaction.from(Buffer.from(tx, 'base64'))), message, mint.secret); assert.ok(done.serialize().length <= 1232); assert.equal(done.instructions[3].keys[1].pubkey.toBase58(), agent.address);
   const extra = Transaction.from(Buffer.from(tx, 'base64')); extra.add(ComputeBudgetProgram.setLoadedAccountsDataSizeLimit?.({ bytes: 1e6 }) || SystemProgram.transfer({ fromPubkey: user.publicKey, toPubkey: user.publicKey, lamports: 1 })); assert.ok(sol.finishTx(sign(extra), message, mint.secret));
