@@ -13,7 +13,7 @@ import { tidyMusic } from './lib/live.js';
 // a prepared game can bring its own soundtrack; it goes into the coin's live layer at launch, checked like any other
 const prepLive = p => { const music = p?.live?.music ? tidyMusic(p.live.music) : null; return music ? JSON.stringify({ items: {}, music, camera: { view: 'third', zoom: 1 }, levels: [] }) : null; };
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
-import { screen } from './lib/prompts.js';
+import { screen, styleCheck } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
 import { hasHiggs, checkKey } from './lib/higgs.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
@@ -51,14 +51,17 @@ const social = (v, kind) => { const s = String(v || '').trim(); if (!s) return n
 
 // what a launcher types in, checked the same way for a launch and for a Studio opened before launch
 const picOf = v => { const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(v || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.'); if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.'); return pic[1]; };
+const styleOf = v => { if (!v) return null; const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(v); if (!pic || pic[1].length > 700_000) throw fail(400, 'The look picture is too big. Use one under 500 KB.'); if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'The look picture is not a JPEG.'); return pic[1]; };
+// the idea is checked by Grok before anything is created; a look picture is checked with it when the model can see
+const vet = async (text, style) => { const r = await ask([{ role: 'user', content: style && current().sees ? [{ type: 'text', text: text + styleCheck }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${style}`, detail: 'low' } }] : text }], { effort: 'low', max: 2000 }); return r.text.trim(); };
 const tickerOf = v => { const t = clean(v, 10, 'Ticker').toUpperCase(); if (!/^[A-Z0-9]{2,10}$/.test(t)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); return t; };
 async function readCoin(b, wallet) {
   const name = clean(b.name, 32, 'Name'), ticker = tickerOf(b.ticker), prompt = clean(b.prompt, 1500, 'Your idea'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
   if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
   const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram'), worldIdea = b.world === 'custom' ? clean(b.worldIdea, 400, 'Your world') : null; if (worldIdea !== null && worldIdea.length < 10) throw fail(400, 'Describe your world in a sentence.');
-  const image = picOf(b.image), prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
-  const verdict = prep ? 'OK' : (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
-  return { name, ticker, prompt, world: b.world, ride: b.ride, x, telegram, worldIdea, image, prep };
+  const image = picOf(b.image), style = styleOf(b.style), prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
+  const verdict = prep ? 'OK' : await vet(screen(name, ticker, prompt, worldIdea || ''), style); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+  return { name, ticker, prompt, world: b.world, ride: b.ride, x, telegram, worldIdea, image, prep, style: prep ? null : style };
 }
 const api = {
   'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? 'Our old X account was suspended. This is our new X: @GGame_Studio. Follow us there for updates.').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
@@ -82,7 +85,7 @@ const api = {
     const wallet = must(req); if (!launchesLive() || !hasKey()) throw fail(503, 'Launches are not open yet.'); limit('l' + wallet, 6, 3600_000); limit('li' + ip(req), 12, 3600_000);
     const d = await readCoin(b, wallet);
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep,live) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea, d.prep ? d.prep.key : null, prepLive(d.prep));
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep,live,style) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea, d.prep ? d.prep.key : null, prepLive(d.prep), d.style);
     const { tx, message } = await launchTx({ name: d.name, ticker: d.ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
@@ -97,7 +100,7 @@ const api = {
   'POST /api/studio': async (req, _, b) => {
     const wallet = must(req); if (!launchesLive() || !hasKey()) throw fail(503, 'The Studio is not open yet.'); limit('l' + wallet, 6, 3600_000); limit('li' + ip(req), 12, 3600_000);
     if (b.prep) throw fail(400, 'A prepared game launches straight away.'); const d = await readCoin(b, wallet), id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,hidden) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,hidden,style) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true,$16)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea, d.style);
     const { tx, message } = await fundTx({ creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message); return { id, tx, fuelSol: LAUNCH_SOL };
   },
   'POST /api/studio/:id': async (req, id, b) => {
@@ -127,7 +130,7 @@ const api = {
   },
   // ---- the Studio: only the wallet that launched the coin gets in ----
   'GET /api/coins/:id/studio': async (req, id) => { const c = await own(req, id), last = c.version ? await one('select scene, plan from builds where coin=$1 and version=$2', id, c.version) : null;
-    return { draft: isDraft(c), agent: c.agent, launchOpen: launchesLive(), chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasVideo(), sceneUsd: CLIP_USD() }; },
+    return { draft: isDraft(c), agent: c.agent, launchOpen: launchesLive(), style: c.style ? `data:image/jpeg;base64,${c.style}` : null, sees: current().sees, chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasVideo(), sceneUsd: CLIP_USD() }; },
   'POST /api/coins/:id/chat': async (req, id, b) => { const c = await own(req, id); limit('c' + c.creator, 30, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); return chat(c, clean(b.message, 600, 'Your message'), b.picked); },
   'POST /api/coins/:id/layout': async (req, id, b) => { const c = await own(req, id); limit('y' + c.creator, 300, 600_000); if (!c.version) throw fail(409, 'There is no game to arrange yet.'); const ops = tidyLayout(b.ops);
     await q('update coins set layout=$2, layout_v=$3 where id=$1', id, ops.length ? JSON.stringify(ops) : null, ops.length ? c.version : null); return { saved: ops.length }; },
@@ -135,6 +138,8 @@ const api = {
   'POST /api/coins/:id/live': async (req, id, b) => { const c = await own(req, id); limit('y' + c.creator, 300, 600_000); if (!c.version) throw fail(409, 'There is no game to change yet.'); const live = tidyLive(liveOf(c), b || {}); await q('update coins set live=$2 where id=$1', id, liveEmpty(live) ? null : JSON.stringify(live)); return { live }; },
   'POST /api/coins/:id/item': async (req, id, b) => { const c = await own(req, id); limit('i' + c.creator, 20, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); if (!c.version) throw fail(409, 'Items come after version 1.'); return makeItem(c, clean(b.prompt, 300, 'The item'), typeof b.slug === 'string' ? b.slug.slice(0, 24) : null); },
   'POST /api/coins/:id/music': async (req, id, b) => { const c = await own(req, id); limit('m' + c.creator, 10, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); if (!c.version) throw fail(409, 'Music comes after version 1.'); return makeMusic(c, clean(b.prompt, 300, 'The soundtrack')); },
+  // the look picture: add one, swap it or take it away. The agent uses it from its next version.
+  'POST /api/coins/:id/style': async (req, id, b) => { const c = await own(req, id); limit('t' + c.creator, 6, 3600_000); const style = styleOf(b.style); if (style) { if (!hasKey()) throw fail(503, 'The agent is offline, so the picture cannot be checked right now.'); const verdict = await vet('A game launcher is adding a picture to their game as a reference for its look. Reply with OK, or NO: followed by one short plain sentence telling them what to change.', style); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different picture.'); } await q('update coins set style=$2 where id=$1', id, style); return { style: !!style }; },
   'POST /api/coins/:id/cutscene': async (req, id, b) => { const c = await own(req, id); if (!hasVideo()) throw fail(503, 'Cutscenes are not switched on yet.'); if (!c.version) throw fail(409, 'The cutscene comes after version 1.'); if (c.balance_usd < CLIP_USD() + LIMITS.minBuild) throw fail(402, 'Not enough fuel for a cutscene right now.'); limit('h' + id, 3, 3600_000);
     const scene = clean(b.scene, 300, 'The scene'); film(c, scene, true).catch(e => console.error('cutscene', id, e.message)); return { started: true }; },
   'POST /api/requests/:id/vote': async (req, id) => { const w = must(req); limit('v' + w, 60, 60_000); if (!/^\d{1,15}$/.test(id)) throw fail(400, 'No request here.'); const gone = await q('delete from votes where request=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into votes(request,wallet) select id,$2 from requests where id=$1 on conflict do nothing', id, w); return { voted: !gone.length }; },

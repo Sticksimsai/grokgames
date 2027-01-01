@@ -224,6 +224,57 @@ const models = {
     part(b, rbox(.7, .5, 1, .18), hull, 0, .95, .35); part(b, cyl(.05, .05, .7, 10), dark, .1, 1.45, .3); part(b, cyl(.2, .2, .1, 20), dark, 0, 1.22, .55); for (const s of [-1, 1]) { part(b, rbox(.9, .07, .55, .03), hull, s * 1.05, 0, 1.25, 0, 0, s * .1); part(b, new THREE.CapsuleGeometry(.17, 1.5, 6, 16), dark, s * .78, -.8, .1, Math.PI / 2); const th = part(b, cyl(.26, .26, .34, 24), dark, s * 1.5, .02, 1.25, Math.PI / 2); part(th, cyl(.19, .19, .36, 20), glow('#6fe9ff', 1.4)); for (const y of [.2, .95]) part(b, ball(.13, 3), glow('#f4fbff', 6), s * .48, -y * .55 - .1, -1.45 + y * .2); const l = beam('#cfefff', 2, 11, .07); l.position.set(s * .5, -.35, -1.5); l.rotation.set(-.12, s * -.07, 0); b.add(l); }
     part(b, rbox(.07, 1, .6, .03), hull, 0, .55, 1.75); const j = part(b, new THREE.TorusGeometry(.42, .05, 10, 28), dark, 0, 0, 2.05); for (let i = 0; i < 4; i++) part(j, rbox(.1, .4, .03, .01), metal('#c9b26a'), Math.cos(i * 1.571) * .2, Math.sin(i * 1.571) * .2, 0, .3, 0, i * 1.571 - 1.571); g.userData.jet = j; return g;
   },
+  // A chunky stylised person: big head, readable face, outfit colors and a hat of your choice. Walks like the runner.
+  hero(o = {}) {
+    const q = typeof o === 'string' ? { top: o } : o || {}, pick = (v, d) => isHex(v) ? v : d, skin = pick(q.skin, '#f2c49b'), top = pick(q.top, '#e2553d'), legs = pick(q.legs, '#2f3a55'), hair = pick(q.hair, '#3b2a1e'), hat = String(q.hat || 'none');
+    const g = new THREE.Group(), l = [], cloth = c => mat(c, { roughness: .82, metalness: 0 }), sk = mat(skin, { roughness: .62, metalness: 0 }), dark = mat('#26221f', { roughness: .7 }), gold = metal('#e0b85a', .3);
+    part(g, new THREE.CapsuleGeometry(.34, .34, 8, 22), cloth(top), 0, 1.02, 0).scale.set(1.08, 1, .84); part(g, cyl(.365, .38, .11, 22), dark, 0, .76, 0).scale.set(1.05, 1, .82); part(g, rbox(.13, .1, .05, .02), gold, 0, .76, -.315); part(g, cyl(.16, .2, .12, 14), sk, 0, 1.38, 0);
+    if (q.pack) { part(g, rbox(.5, .56, .24, .09), cloth(pick(q.pack, '#6b4a32')), 0, 1.06, .36); for (const x of [-.2, .2]) part(g, rbox(.07, .5, .5, .03), dark, x, 1.12, .06); }
+    const head = new THREE.Group(); head.position.y = 1.78; g.add(head); part(head, ball(.43, 5), sk).scale.set(1, .93, .96);
+    for (const x of [-.15, .15]) { part(head, ball(.075, 3), mat('#17171b', { roughness: .15 }), x, .02, -.375).scale.set(1, 1.3, .55); part(head, ball(.024, 2), glow('#ffffff', 2.2), x + .022, .06, -.418); part(head, rbox(.13, .03, .03, .012), cloth(hair), x, .17, -.39, 0, 0, x * .5); }
+    part(head, ball(.05, 3), sk, 0, -.07, -.415); for (const x of [-.415, .415]) part(head, ball(.09, 3), sk, x, -.02, .01).scale.set(.55, 1, 1); part(head, new THREE.TorusGeometry(.085, .017, 6, 16, Math.PI), mat('#7a3b2e', { roughness: .6 }), 0, -.16, -.385, 0, 0, Math.PI);
+    const locks = () => { part(head, new THREE.SphereGeometry(.455, 26, 14, 0, 7, 0, Math.PI * .5), cloth(hair), 0, .03, .04); part(head, new THREE.SphereGeometry(.46, 20, 10, Math.PI * .98, Math.PI * 1.04, Math.PI * .28, Math.PI * .45), cloth(hair), 0, .02, .05); };
+    if (hat === 'cap') { part(head, new THREE.SphereGeometry(.45, 26, 8, 0, 7, Math.PI * .5, Math.PI * .13), cloth(hair), 0, .04, .05); part(head, new THREE.SphereGeometry(.47, 26, 12, 0, 7, 0, Math.PI * .52), cloth(pick(q.hatColor, top)), 0, .05, .03); part(head, ball(.05, 2), cloth(pick(q.hatColor, top)), 0, .53, .03); part(head, rbox(.5, .04, .34, .018), cloth(pick(q.hatColor, top)), 0, .17, -.5, .12); }
+    else if (hat === 'helmet') { part(head, new THREE.SphereGeometry(.48, 28, 14, 0, 7, 0, Math.PI * .56), metal(pick(q.hatColor, '#aeb4bd'), .35), 0, .04, .02); part(head, rbox(.1, .5, .08, .03), metal(pick(q.hatColor, '#aeb4bd'), .35), 0, .02, -.45); part(head, rbox(.06, .3, .5, .03), cloth('#c2342f'), 0, .58, .06); }
+    else if (hat === 'crown') { locks(); part(head, cyl(.3, .32, .16, 20, 1, true), gold, 0, .42, 0); for (let i = 0; i < 6; i++) part(head, new THREE.ConeGeometry(.06, .16, 6), gold, Math.cos(i * 1.047) * .3, .56, Math.sin(i * 1.047) * .3); part(head, ball(.05, 2), glow('#ff4a6a', 2), 0, .44, -.31); }
+    else if (hat === 'hood') { const hm = cloth(pick(q.hatColor, top)); hm.side = THREE.DoubleSide; part(head, new THREE.SphereGeometry(.5, 28, 16, Math.PI * 1.8, Math.PI * 1.4, 0, Math.PI * .74), hm, 0, .02, .05); part(head, new THREE.SphereGeometry(.46, 20, 8, Math.PI * 1.25, Math.PI * .5, Math.PI * .2, Math.PI * .16), cloth(hair), 0, .03, .0); part(head, new THREE.ConeGeometry(.16, .4, 12), cloth(pick(q.hatColor, top)), 0, .38, .34, -1.1); }
+    else if (hat === 'ears') { locks(); for (const x of [-.27, .27]) { part(head, new THREE.ConeGeometry(.13, .3, 10), cloth(hair), x, .47, 0, 0, 0, -x * .8); part(head, new THREE.ConeGeometry(.07, .18, 8), cloth('#f5b3b8'), x, .45, -.05, 0, 0, -x * .8); } }
+    else if (hat === 'straw') { locks(); part(head, cyl(.75, .78, .035, 28), cloth('#e0c27a'), 0, .3, 0); part(head, new THREE.SphereGeometry(.4, 22, 10, 0, 7, 0, Math.PI * .45), cloth('#e0c27a'), 0, .3, 0); part(head, cyl(.405, .405, .07, 22, 1, true), cloth(top), 0, .34, 0); }
+    else locks();
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Group(); leg.position.set(s * .17, .7, 0); part(leg, new THREE.CapsuleGeometry(.145, .2, 6, 16), cloth(legs), 0, -.16, 0); part(leg, rbox(.25, .2, .42, .08), dark, 0, -.5, -.06); g.add(leg);
+      const arm = new THREE.Group(); arm.position.set(s * .47, 1.26, 0); arm.rotation.z = s * .2; part(arm, ball(.14, 4), cloth(top)); part(arm, new THREE.CapsuleGeometry(.105, .24, 6, 16), cloth(top), 0, -.2, 0); part(arm, ball(.12, 4), sk, 0, -.46, 0); g.add(arm); l.push(leg, arm);
+    }
+    g.userData.limbs = l; return g;
+  },
+  pickup(c = '#c8402f') {
+    const g = new THREE.Group(), paint = mat(c, { metalness: .6, roughness: .28, envMapIntensity: 1.3 }), dark = mat('#141518', { roughness: .6, metalness: .3 }), chrome = metal('#c9cdd3', .18), w = [], turn = Math.PI / 2;
+    part(g, extrude([[-2.5, .62], [-2.5, 1.32], [-.5, 1.32], [-.42, 1.5], [1.25, 1.46, .5, 1.52], [2.45, 1.2, 2.1, 1.38], [2.5, .62]], 1.84, .12), paint, 0, 0, 0, 0, turn);
+    part(g, extrude([[-.38, 1.5], [-.2, 2.16, -.34, 2.1], [1.02, 2.16, .5, 2.2], [1.5, 1.5]], 1.56, .1), glass('#0a0f16'), 0, 0, 0, 0, turn); part(g, rbox(1.62, .07, 1.3, .03), paint, 0, 2.25, -.42);
+    part(g, rbox(1.66, .55, 1.86, .05), dark, 0, 1.38, 1.5); part(g, rbox(2, .12, 5, .04), dark, 0, .6, 0); for (const x of [-1, 1]) part(g, rbox(.1, .16, 2.1, .04), chrome, x * 1.04, .55, -.1);
+    part(g, rbox(2.06, .22, .2, .06), chrome, 0, .72, -2.62); part(g, rbox(2.06, .2, .18, .06), chrome, 0, .72, 2.6); part(g, rbox(1.3, .42, .08, .03), dark, 0, 1.02, -2.56); for (let i = 0; i < 5; i++) part(g, rbox(1.24, .03, .04, .01), chrome, 0, .88 + i * .07, -2.61);
+    for (const x of [-.78, .78]) { part(g, rbox(.34, .2, .08, .04), glow('#fff2d6', 6), x, 1.04, -2.58); part(g, rbox(.24, .3, .06, .03), glow('#ff2a2a', 5), x * 1.08, 1.05, 2.56); part(g, rbox(.16, .12, .22, .04), dark, x * 1.3, 1.62, -.5); }
+    for (let i = 0; i < 4; i++) part(g, rbox(.22, .12, .16, .04), glow('#fff2d6', 5), -.54 + i * .36, 2.38, -.7); part(g, rbox(1.5, .05, .05, .02), dark, 0, 2.3, -.7);
+    for (const x of [-1, 1]) for (const z of [-1.62, 1.62]) { const k = wheel(.62, .46, metal('#2c2e33', .4)); k.position.set(x * .98, .62, z); k.rotation.z = turn; for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; part(k, box(.34, .5, .07), chrome, Math.cos(a) * .2, 0, Math.sin(a) * .2, 0, -a, 0); } g.add(k); w.push(k); part(g, new THREE.TorusGeometry(.7, .09, 8, 20, Math.PI), dark, x * .98, .66, z, 0, turn, 0); }
+    g.userData.wheels = w; return g;
+  },
+  kart(c = '#ffcc2e') {
+    const g = new THREE.Group(), paint = mat(c, { metalness: .4, roughness: .3 }), dark = mat('#17181b', { roughness: .6, metalness: .3 }), chrome = metal('#c9cdd3', .2), w = [], turn = Math.PI / 2;
+    part(g, rbox(1.1, .12, 2.5, .05), dark, 0, .3, 0); part(g, extrude([[-1.25, .3], [-1.3, .55], [-.55, .62, -.9, .68], [.1, .42], [1.2, .36], [1.25, .3]], .78, .08), paint, 0, 0, 0, 0, turn); part(g, rbox(1.5, .1, .34, .05), paint, 0, .4, -1.32); for (const x of [-.72, .72]) part(g, rbox(.34, .16, 1.1, .07), paint, x, .42, .1);
+    part(g, rbox(.62, .12, .6, .06), dark, 0, .52, .5); part(g, rbox(.62, .66, .14, .06), paint, 0, .86, .84, -.16); part(g, rbox(.5, .34, .5, .08), chrome, 0, .62, 1.18); part(g, cyl(.07, .07, .5, 10), chrome, .34, .7, 1.42, turn); part(g, cyl(.03, .03, .62, 8), chrome, 0, .72, -.22, -.9); part(g, new THREE.TorusGeometry(.2, .035, 8, 22), dark, 0, .98, -.02, -.9);
+    part(g, rbox(1.6, .08, .1, .03), chrome, 0, .34, 1.48); part(g, rbox(.5, .04, .06, .02), glow('#fff2d6', 5), 0, .5, -1.5);
+    for (const x of [-1, 1]) for (const z of [-.98, 1]) { const r = z > 0 ? .34 : .28, k = wheel(r, z > 0 ? .4 : .3, metal(c, .3)); k.position.set(x * (z > 0 ? .86 : .8), r, z); k.rotation.z = turn; g.add(k); w.push(k); }
+    g.userData.wheels = w; return g;
+  },
+  buggy(c = '#3f8fd6') {
+    const g = new THREE.Group(), paint = mat(c, { metalness: .5, roughness: .32 }), dark = mat('#141518', { roughness: .65, metalness: .3 }), tube = metal('#d6d9de', .25), w = [], turn = Math.PI / 2, bar = (x1, y1, z1, x2, y2, z2) => { const a = new THREE.Vector3(x1, y1, z1), b = new THREE.Vector3(x2, y2, z2), m = part(g, cyl(.055, .055, a.distanceTo(b), 10), tube); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); return m; };
+    part(g, extrude([[-1.7, .7], [-1.8, 1.02], [-.9, 1.16, -1.4, 1.2], [.3, 1], [1.7, .98], [1.78, .7]], 1.3, .1), paint, 0, 0, 0, 0, turn); part(g, rbox(1.5, .14, 3.6, .05), dark, 0, .66, 0); part(g, rbox(1.2, .5, .6, .1), dark, 0, 1.1, 1.5);
+    for (const x of [-.66, .66]) { bar(x, 1, -.7, x, 2, -.1); bar(x, 2, -.1, x, 2, 1); bar(x, 2, 1, x, 1, 1.7); bar(x, 1, .3, x, 2, 1); } bar(-.66, 2, -.1, .66, 2, -.1); bar(-.66, 2, 1, .66, 2, 1); bar(-.66, 2, -.1, .66, 2, 1);
+    for (const x of [-.34, .34]) { part(g, rbox(.5, .14, .5, .06), dark, x, 1, .45); part(g, rbox(.5, .62, .14, .06), dark, x, 1.34, .72, -.14); } part(g, new THREE.TorusGeometry(.19, .035, 8, 22), dark, -.34, 1.42, -.18, -.8);
+    for (let i = 0; i < 4; i++) part(g, rbox(.24, .14, .14, .04), glow('#fff2d6', 6), -.54 + i * .36, 2.12, -.12); for (const x of [-.5, .5]) { part(g, ball(.14, 3), glow('#fff2d6', 5), x, 1, -1.78).scale.set(1, 1, .5); part(g, rbox(.2, .12, .06, .03), glow('#ff2a2a', 5), x, 1.1, 1.82); }
+    for (const x of [-1, 1]) for (const z of [-1.35, 1.4]) { const k = wheel(.7, .5, metal('#2c2e33', .4)); k.position.set(x * 1.12, .7, z); k.rotation.z = turn; g.add(k); w.push(k); bar(x * .6, .8, z, x * .98, .7, z); }
+    g.userData.wheels = w; return g;
+  },
   runner(c = '#f4f4f0') {
     const g = new THREE.Group(), suit = detail(mat(c, { roughness: .78, metalness: 0 }), {}), dark = mat('#2a2e35', { roughness: .6, metalness: .3 }), l = [];
     part(g, new THREE.CapsuleGeometry(.3, .42, 8, 20), suit, 0, 1.34, 0).scale.set(1.12, 1, .86); part(g, rbox(.42, .26, .16, .05), dark, 0, 1.42, -.26); part(g, box(.07, .05, .02), glow('#5cff9d', 3), -.1, 1.45, -.345); part(g, box(.07, .05, .02), glow('#ff5a3c', 3), .08, 1.45, -.345); part(g, new THREE.TorusGeometry(.21, .05, 10, 28), dark, 0, 1.76, 0, Math.PI / 2); part(g, new THREE.TorusGeometry(.31, .035, 10, 28), dark, 0, 1.06, 0, Math.PI / 2);
