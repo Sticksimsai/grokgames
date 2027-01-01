@@ -313,7 +313,7 @@ const models = {
 // A world is a preset name, or an object that starts from a preset ({ like }) and changes its sky, light, ground and scenery.
 const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c), hex = (c, d) => isHex(c) ? c : d, num = (n, d, lo, hi) => typeof n === 'number' && Number.isFinite(n) ? clamp(n, lo, hi) : d;
 function worldSpec(v) {
-  if (!v || typeof v !== 'object') return { name: WORLDS[v] ? v : 'mars', w: WORLDS[v] || WORLDS.mars, own: null };
+  if (!v || typeof v !== 'object') return { name: WORLDS[v] ? v : 'mars', w: WORLDS[v] || WORLDS.mars, own: null, back: WORLDS[v] ? v : 'mars' };
   const name = WORLDS[v.like] ? v.like : 'mars', b = WORLDS[name], sky = Array.isArray(v.sky) ? v.sky : [], gr = Array.isArray(v.ground) ? v.ground : [], w = { ...b };
   w.top = hex(sky[0], b.top); w.low = hex(sky[1], b.low); w.sun = hex(v.sun, b.sun); w.sunI = num(v.sunPower, b.sunI, 0, 6); w.amb = num(v.ambient, b.amb, .2, 3);
   if (typeof v.sunHeight === 'number' || typeof v.sunTurn === 'number') { const el = num(v.sunHeight, .3, .03, 1) * 1.45, az = num(v.sunTurn, 220, -720, 720) * Math.PI / 180; w.sunPos = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)]; }
@@ -321,12 +321,36 @@ function worldSpec(v) {
   if (b.ground) { w.ground = [hex(gr[0], b.ground[0]), hex(gr[1], b.ground[1]), hex(gr[2], b.ground[2])]; if (name !== 'neon') w.hill = num(v.hills, b.hill, 0, 22); }
   if (v.dust === null || v.dust === false) w.dust = null; else if (b.dust) w.dust = hex(v.dust, b.dust);
   const props = Array.isArray(v.props) ? v.props.filter(q => q && typeof q === 'object').slice(0, 8).map(q => ({ kind: String(q.kind), count: Math.round(num(q.count, 24, 1, 90)), color: isHex(q.color) ? q.color : null, size: num(q.size, 1, .3, 4) })) : null;
-  return { name, w, own: { props, stars: !!v.stars, water: v.water && typeof v.water === 'object' ? { level: num(v.water.level, 0, -30, 30), color: hex(v.water.color, '#1c6f8c') } : null, signs: Array.isArray(v.signs) ? v.signs.filter(isHex).slice(0, 5) : [] } };
+  return { name, w, back: v.backdrop === false ? null : BACKS.includes(v.backdrop) ? v.backdrop : name, own: { props, stars: !!v.stars, water: v.water && typeof v.water === 'object' ? { level: num(v.water.level, 0, -30, 30), color: hex(v.water.color, '#1c6f8c') } : null, signs: Array.isArray(v.signs) ? v.signs.filter(isHex).slice(0, 5) : [] } };
 }
 function starField(n = 3200) { const p = new Float32Array(n * 3), c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { new THREE.Vector3().randomDirection().multiplyScalar(820).toArray(p, i * 3); const b = .25 + Math.random() ** 5 * 1.6, k = Math.random(); c.set([b * (k > .8 ? 1.1 : .9), b * .95, b * (k < .3 ? 1.25 : .95)], i * 3); } const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3)); sg.setAttribute('color', new THREE.BufferAttribute(c, 3)); return new THREE.Points(sg, new THREE.PointsMaterial({ vertexColors: true, size: 2.1, map: soft(), transparent: true, depthWrite: false, sizeAttenuation: false, fog: false })); }
-for (const k of Object.keys(models)) { const make = models[k]; models[k] = (...a) => { const o = make(...a); o.userData.model = k; return o; }; }
+// the art kit: detailed models the site hosts. A built-in model that has one is drawn first as usual, then swapped for the detailed one when it has arrived,
+// at the same size and heading, so every game that uses the built-in name gets the better model without a line of its code changing.
+const ART = { rover: { file: 'kit-rover', turn: Math.PI, grow: 1.12 } }, artFiles = {}; let artOn = true;
+function dress(o, kind) {
+  const a = ART[kind]; if (!a || !artOn || typeof document === 'undefined') return;
+  (artFiles[kind] ||= new Promise((ok, no) => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.load(`${BACK_AT}${a.file}.glb`, ok, undefined, no); })).then(gl => {
+    const was = new THREE.Box3(), inv = new THREE.Matrix4().copy(o.matrixWorld).invert(); o.updateWorldMatrix(true, true); inv.copy(o.matrixWorld).invert(); o.traverse(n => { if (n.isMesh && n.geometry) { n.geometry.computeBoundingBox(); was.union(n.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld))); } });
+    const body = cloneRig(gl.scene), bb = new THREE.Box3().setFromObject(body), sz = bb.getSize(new THREE.Vector3()), ws = was.getSize(new THREE.Vector3()), k = Math.max(ws.x, ws.z) / (Math.max(sz.x, sz.z) || 1) * a.grow, wrap = new THREE.Group();
+    body.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); wrap.add(body); wrap.scale.setScalar(k); wrap.rotation.y = a.turn; wrap.position.set((was.min.x + was.max.x) / 2, was.min.y, (was.min.z + was.max.z) / 2);
+    body.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; if (n.material) n.material.envMapIntensity = 1.1; } });
+    o.children.forEach(c => { c.visible = false; }); wrap.userData.art = true; o.add(wrap); o.userData.art = kind;
+  }).catch(() => {});
+}
+for (const k of Object.keys(models)) { const make = models[k]; models[k] = (...a) => { const o = make(...a); o.userData.model = k; dress(o, k); return o; }; }
+// painted horizons: a wide picture wrapped round the far distance, behind everything the game builds. One per preset; a custom world keeps its preset's or names another.
+const BACKS = ['mars', 'neon', 'reef', 'ice', 'orbit', 'meadow'], BACK_AT = typeof self !== 'undefined' && typeof self.__ggs?.assets === 'string' ? self.__ggs.assets : '/assets/';
+function backdrop(name, w) {
+  const u = { m: { value: null }, k: { value: 0 }, f: { value: col(w.low) }, top: { value: { mars: .5, neon: .6, reef: .5, ice: .72, meadow: .48 }[name] ?? .5 }, hz: { value: { mars: .3, neon: .12, reef: .7, ice: .28, meadow: .16 }[name] ?? .25 } }, space = name === 'orbit';
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(840, 840, space ? 1500 : 680, 72, 1, true), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, fog: false, uniforms: u, blending: space ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 u;uniform sampler2D m;uniform vec3 f;uniform float k,top,hz;void main(){vec4 c=texture2D(m,vec2(u.x*2.,u.y));float a=${space ? 'smoothstep(.0,.25,u.y)*(1.-smoothstep(.75,1.,u.y))' : 'smoothstep(.0,.07,u.y)*(1.-smoothstep(top,.98,u.y))'};c.rgb=mix(c.rgb,f,${space ? '0.' : 'hz+.3*(1.-smoothstep(.0,.3,u.y))'});gl_FragColor=vec4(c.rgb*${space ? 'a*k*.8' : '1.'},${space ? '1.' : 'a*k'});}` }));
+  ring.renderOrder = -1; ring.frustumCulled = false; if (!space) ring.position.y = name === 'reef' ? 205 : 322;
+  new THREE.ImageLoader().setCrossOrigin('anonymous').load(`${BACK_AT}backdrop-${name}.jpg`, im => { const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; u.m.value = t; u.k.value = 1; }, undefined, () => { ring.visible = false; });
+  return ring;
+}
 function buildWorld(spec) {
-  const { name, w, own } = worldSpec(spec), root = new THREE.Group(), solids = [], anim = [];
+  const { name, w, own, back } = worldSpec(spec), root = new THREE.Group(), solids = [], anim = [];
   const ridge = (x, z) => 1 - Math.abs(noise(x, z) * 2 - 1);
   const heightAt = (x, z) => {
     if (name === 'orbit') return -1e4; if (name === 'neon') return 0;
@@ -482,8 +506,9 @@ function buildWorld(spec) {
     for (const s of solids) { const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m && d > .001 && p.y - heightAt(s.x, s.z) < s.r * 2) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; hit = true; } }
     const d = Math.hypot(p.x, p.z), lim = name === 'orbit' ? SIZE * 1.5 : name === 'neon' ? 238 : SIZE; if (d > lim) { p.x *= lim / d; p.z *= lim / d; } return hit;
   };
-  const tick = (t, dt, at, eye) => { clock.value = t; sky.position.copy(at); sun.target.position.copy(at); sun.position.copy(at).addScaledVector(sunDir, 110); fill.target.position.copy(at); if (eye) fill.position.set(eye.x, eye.y + 14, eye.z); for (const f of anim) f(t, dt, at); };
-  const dispose = () => root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); });
+  const far = back ? backdrop(back, w) : null, farY = far ? far.position.y : 0; if (far) root.add(far);
+  const tick = (t, dt, at, eye) => { clock.value = t; sky.position.copy(at); if (far) far.position.set(at.x, at.y + farY, at.z); sun.target.position.copy(at); sun.position.copy(at).addScaledVector(sunDir, 110); fill.target.position.copy(at); if (eye) fill.position.set(eye.x, eye.y + 14, eye.z); for (const f of anim) f(t, dt, at); };
+  const dispose = () => { far?.material.uniforms.m.value?.dispose(); root.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); };
   return { name, w, root, sky, heightAt, collide, tick, dispose };
 }
 
@@ -505,6 +530,7 @@ function boot(cfg, setup) {
 
   let env, world, worldKey, lights = 0, live = [], state = 'idle', ticks = [], t = 0, score = 0, hp = 100, chase = null, shake = 0, shots = [], bits = [], owned = new THREE.Group(), follow = new THREE.Vector3();
   const keyOf = n => typeof n === 'object' && n ? JSON.stringify(n) : String(n), setWorld = n => { if (world) { scene.remove(world.root); world.dispose(); } try { world = buildWorld(n); } catch (e) { world = buildWorld(typeof n === 'object' && n ? n.like : 'mars'); } worldKey = keyOf(n); const sc = new THREE.Scene(); sc.add(world.sky); scene.environment?.dispose?.(); env ||= new THREE.PMREMGenerator(renderer); scene.environment = env.fromScene(sc, .03, .1, 2000).texture; scene.environmentIntensity = world.w.env; world.root.add(world.sky); scene.add(world.root); scene.fog = q.includes('edit') ? null : new THREE.Fog(world.w.low, ...world.w.fog); bloom.strength = world.name === 'neon' ? .6 : .42; };
+  artOn = cfg.art !== false;
   setWorld(cfg.world || 'mars');
 
   // ---- the Studio: a saved layout moves, removes and adds things after setup; #edit turns the page into a level editor ----
