@@ -1,0 +1,94 @@
+# Soundtracks for the two promo films, synthesised from scratch. python3 film/audio.py main out.wav
+import sys, numpy as np
+from scipy.signal import fftconvolve, lfilter, butter
+SR = 48000; rng = np.random.default_rng(7)
+def T(d): return np.arange(int(d * SR)) / SR
+def env(d, a=.002, k=6): t = T(d); return np.minimum(t / a, 1) * np.exp(-t * k)
+def lp(x, f): b, a = butter(2, f / (SR / 2)); return lfilter(b, a, x)
+def hp(x, f): b, a = butter(2, f / (SR / 2), 'high'); return lfilter(b, a, x)
+def bp(x, lo, hi): b, a = butter(2, [lo / (SR / 2), hi / (SR / 2)], 'band'); return lfilter(b, a, x)
+def sweep(d, f0, f1, curve=1): t = T(d); f = f0 * (f1 / f0) ** ((t / d) ** curve); return np.sin(2 * np.pi * np.cumsum(f) / SR)
+def kick(v=1): d = .32; return v * (sweep(d, 150, 42, .35) * env(d, .001, 11) + .3 * hp(rng.standard_normal(int(d * SR)), 3000) * env(d, .0005, 90))
+def clap(v=1): d = .22; n = bp(rng.standard_normal(int(d * SR)), 900, 5000); e = env(d, .001, 22) + .6 * np.roll(env(d, .001, 60), 500) + .5 * np.roll(env(d, .001, 60), 1100); return v * .5 * n * e
+def hat(v=1, d=.05): return v * .22 * hp(rng.standard_normal(int(d * SR)), 7500) * env(d, .0005, 70)
+def saw(f, d, det=0): t = T(d); return 2 * ((t * f * (1 + det)) % 1) - 1
+def bass(f, d, v=1, drive=1): x = saw(f, d) + .6 * np.sin(2 * np.pi * f * T(d)); return v * .5 * np.tanh(drive * lp(x, 300 + 500 * drive)) * np.minimum(T(d) / .004, 1) * np.exp(-T(d) * 3 / d) 
+def pluck(f, d=.22, v=1): return v * .16 * lp(saw(f, d) + saw(f, d, .006), 2600) * env(d, .002, 14)
+def blip(f, d=.09, v=1): return v * .3 * np.sin(2 * np.pi * f * T(d)) * env(d, .002, 30)
+def tick(v=1): f = rng.uniform(2200, 3400); d = .018; return v * .16 * (np.sin(2 * np.pi * f * T(d)) + .5 * rng.standard_normal(int(d * SR))) * env(d, .0005, 220)
+def click(): return np.concatenate([blip(1800, .03, .9), np.zeros(1400), blip(2600, .05, .9)])
+def whoosh(d, lo=300, hi=6000, v=1, rev=False): n = rng.standard_normal(int(d * SR)); t = T(d) / d; c = lo * (hi / lo) ** (np.sin(np.pi * t) if not rev else t); y = np.zeros_like(n); s = 0.
+def whoosh(d, lo=300, hi=6000, v=1, rise=False):
+  n = rng.standard_normal(int(d * SR)); t = T(d) / d; c = lo * (hi / lo) ** (t if rise else np.sin(np.pi * t)); a = 1 - np.exp(-2 * np.pi * c / SR); y = np.empty_like(n); s = 0.
+  for i in range(len(n)): s += a[i] * (n[i] - s); y[i] = s
+  e = t ** 2 if rise else np.sin(np.pi * t) ** 1.5
+  return v * .9 * hp(y, 150) * e
+def impact(v=1, d=1.6): return v * (.9 * sweep(d, 70, 30, .4) * env(d, .002, 3.2) + .5 * lp(rng.standard_normal(int(d * SR)), 900) * env(d, .001, 9) + .25 * hp(rng.standard_normal(int(d * SR)), 4000) * env(d, .001, 5))
+def thud(v=1, f=80): d = .5; return v * (sweep(d, f * 1.6, f * .6, .4) * env(d, .001, 9) + .2 * lp(rng.standard_normal(int(d * SR)), 1500) * env(d, .001, 30))
+def riser(d, v=1): return v * (.5 * whoosh(d, 200, 9000, 1, True) + .12 * sweep(d, 220, 1760, 1.6) * (T(d) / d) ** 2)
+def pad(freqs, d, v=1): t = T(d); x = sum(saw(f, d, dt) for f in freqs for dt in (-.004, 0, .005)); return v * .05 * lp(x, 1400) * np.minimum(t / .6, 1) * np.minimum((d - t) / 1.2, 1)
+def glitch(d=.2, v=1): n = int(d * SR); x = np.sign(np.sin(2 * np.pi * rng.choice([90, 180, 720, 1440, 2880], n // 600 + 1).repeat(600)[:n] * T(d))) * (rng.random(n // 600 + 1).repeat(600)[:n] > .35); return v * .25 * x * env(d, .001, 6)
+N = lambda name: 440 * 2 ** ((dict(C=-9, D=-7, E=-5, F=-4, G=-2, A=0, B=2)[name[0]] + (1 if '#' in name else 0)) / 12 + int(name[-1]) - 4)
+
+class Mix:
+  def __init__(s, d): s.dry = np.zeros((int(d * SR) + SR * 3, 2)); s.wet = np.zeros_like(s.dry); s.d = d
+  def add(s, t, x, pan=0, rev=.15):
+    i = int(t * SR); x = x[:len(s.dry) - i]; l, r = np.sqrt(.5 * (1 - pan)), np.sqrt(.5 * (1 + pan)); st = np.stack([x * l, x * r], 1) * 1.414; s.dry[i:i + len(x)] += st; s.wet[i:i + len(x)] += st * rev
+  def out(s, path, fade=.35):
+    ir = lambda: rng.standard_normal(int(1.8 * SR)) * np.exp(-T(1.8) * 3.4) * .06; wet = np.stack([fftconvolve(s.wet[:, 0], ir())[:len(s.dry)], fftconvolve(s.wet[:, 1], ir())[:len(s.dry)]], 1)
+    y = (s.dry + hp(wet.T, 200).T)[:int(s.d * SR)]; y *= 1 / np.max(np.abs(y)) * 1.6; y = np.tanh(y) * .97; n = int(fade * SR); y[-n:] *= np.linspace(1, 0, n)[:, None]
+    import wave; w = wave.open(path, 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((y * 32767).astype('<i2').tobytes()); w.close()
+
+def main(path):
+  B = .5; m = Mix(21); b = lambda k: k * B
+  m.add(b(0) + .07, thud(1, 70), rev=.4); m.add(b(1) + .07, thud(1, 95), rev=.4); m.add(b(3.25), whoosh(.45, 300, 7000), rev=.3)
+  m.add(b(4), pad([N('A2'), N('E3'), N('A3')], 3.2, .8), rev=.5)
+  for i in range(44): m.add(b(4.4) + i * (1.5 / 44), tick(), pan=rng.uniform(-.3, .3), rev=.05)
+  m.add(b(7.6), riser(1.15, .55), rev=.3); m.add(b(9), click(), rev=.2); m.add(b(9.15), whoosh(.42, 500, 9000, .9, True), rev=.3); m.add(b(10), impact(.8), rev=.4)
+  for k in range(10, 14):  # build: sparse beat while the code streams
+    m.add(b(k), kick(.9), rev=.03)
+    for e in range(2): m.add(b(k + e * .5), bass(N('A1'), .22, .8), rev=0); m.add(b(k + .25 + e * .5), hat(.7), pan=.3, rev=.05)
+  for i in range(6): m.add((154 + i * 46 / 6) / 30, blip(N(['A4', 'C5', 'D5', 'E5', 'G5', 'A5'][i]), .12), pan=.4, rev=.4)
+  for i in range(90): m.add(b(10) + i * .021, tick(.35), pan=-.5, rev=.02)
+  m.add(b(13), riser(.5, .6), rev=.3); m.add(b(14), impact(1), rev=.5)
+  roots = ['A1', 'C2', 'D2', 'F1', 'E2']; chords = [['A3', 'C4', 'E4'], ['C4', 'E4', 'G4'], ['D4', 'F4', 'A4'], ['F3', 'A3', 'C4'], ['E4', 'G4', 'B4']]
+  for k in range(14, 24):
+    w = (k - 14) // 2; m.add(b(k), kick(1), rev=.03)
+    if k % 2: m.add(b(k), clap(.9), rev=.25)
+    for e in range(4): m.add(b(k + e * .25), hat(.5 + .4 * (e % 2), .04 + .05 * (e == 2)), pan=.35 if e % 2 else -.2, rev=.05); m.add(b(k + e * .25), pluck(N(chords[w][(e + k) % 3]) * (2 if e == 3 else 1), .2, .9), pan=-.4 + .27 * e, rev=.35)
+    for e in range(2): m.add(b(k + e * .5), bass(N(roots[w]), .23, .9, 1.4), rev=0)
+  m.add(b(15.8), whoosh(.42, 400, 8000, .8), pan=-.3, rev=.3); m.add(b(17.85), whoosh(.3, 2000, 12000, .7, True), rev=.4); m.add(b(18), blip(1760, .3, .5), rev=.6)
+  m.add(b(19.85), whoosh(.5, 200, 5000, .9), pan=.3, rev=.3); m.add(b(21.8), whoosh(.6, 800, 6000, .6), rev=.5)
+  for i, f in enumerate([60, 52, 44]): m.add(b(24 + i) , impact(.9 + .15 * i, 1.2 + .5 * i), rev=.5); m.add(b(24 + i), thud(.9, f + 30), rev=.3)
+  m.add(b(27.35), whoosh(.38, 300, 9000, .7, True), rev=.3)
+  for k in range(28, 32):
+    m.add(b(k), kick(.8), rev=.03)
+    for e in range(4): m.add(b(k + e * .25), bass(N('A1'), .11, .7), rev=0); m.add(b(k + e * .25), pluck(N(['A3', 'E4', 'A4', 'C5'][e]) * (1 + (k - 28) * .0), .16, .6 + .1 * (k - 28)), pan=.3 * (-1) ** e, rev=.3)
+  for i, v in enumerate([.25, .5, .75, 1]): m.add(b(28.8 + 2.7 * v), blip(N(['E5', 'G5', 'A5', 'C6'][i]), .3, .9), rev=.6); m.add(b(28.8 + 2.7 * v), hat(1.2, .1), rev=.3)
+  m.add(b(28.5), riser(1.75, .45), rev=.3); m.add(b(32), whoosh(.5, 6000, 200, .9, True)[::-1] * 0 + whoosh(.5, 200, 7000, .9, True), rev=.4)
+  m.add(b(33), impact(1.1, 2), rev=.6); m.add(b(33), pad([N('A3'), N('C4'), N('E4'), N('B4')], 1.4, 1.2), rev=.6)
+  m.add(b(34.5), thud(1, 60), rev=.5); m.add(b(34.5), pad([N('A2'), N('E3'), N('A3'), N('C4'), N('B4')], 3.6, 1.1), rev=.6)
+  for i in range(32): m.add(17.85 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
+  m.add(19.3, blip(N('A5'), .25, .8), rev=.6); m.add(19.3, blip(N('E6'), .3, .5), rev=.6)
+  m.out(path, .45)
+
+def teaser(path):
+  B = .4; m = Mix(9.6); b = lambda k: k * B
+  m.add(0, pad([N('D2'), N('A2'), N('D3')], 2.2, 1.1), rev=.5)
+  for i in range(36): m.add(.2 + i * (1.16 / 36), tick(), pan=rng.uniform(-.3, .3), rev=.05)
+  m.add(1.05, riser(.95, .6), rev=.3); m.add(1.72, click(), rev=.2)
+  notes = ['D2', 'F2', 'G2', 'A#1', 'D2']
+  for i in range(5):
+    t = 2 + i * .8; m.add(t, kick(1.1), rev=.04); m.add(t, bass(N(notes[i]), .6, 1, 3), rev=.1); m.add(t + .4, clap(1), rev=.3); m.add(t + .6, kick(.7), rev=.03)
+    for e in range(4): m.add(t + e * .2, hat(.6 + .4 * (e % 2), .03 + .06 * (e == 3)), pan=.3 * (-1) ** e, rev=.05)
+    m.add(t + .3, bass(N(notes[i]) * 2, .12, .5, 3), rev=.1); m.add(t + .7, bass(N(notes[i]) * 1.5, .1, .5, 3), rev=.1)
+  m.add(2, impact(1, 1.4), rev=.5)
+  for e in range(9): m.add(2.8 + e * .028, tick(1.3), pan=-.6 + e * .15, rev=.1)
+  m.add(3.55, whoosh(.3, 300, 9000, .9, True), rev=.3); m.add(4.4, glitch(.17, 1), rev=.1); m.add(5.15, whoosh(.32, 500, 7000, .9), rev=.3); m.add(5.2, blip(N('D5'), .4, .5), rev=.7)
+  m.add(5.9, whoosh(.12, 3000, 12000, .6, True), rev=.3)
+  m.add(6 + 1 / 30, thud(1.1, 75), rev=.45); m.add(6.4 + 1 / 30, thud(1.2, 100), rev=.45); m.add(6.4 + 1 / 30, impact(.5, .8), rev=.4); m.add(6.93, whoosh(.32, 300, 8000, .9), rev=.3)
+  m.add(7.2, impact(1.1, 2), rev=.6); m.add(7.2, pad([N('D2'), N('A2'), N('D3'), N('F3'), N('E4')], 2.4, 1.2), rev=.6)
+  for i in range(15): m.add(7.8 + i * 1.1 / 30, tick(.9), rev=.1)
+  m.add(8.77, blip(N('D5'), .25, .8), rev=.6); m.add(8.77, blip(N('A5'), .3, .5), rev=.6)
+  m.out(path, .4)
+dict(main=main, teaser=teaser)[sys.argv[1]](sys.argv[2])

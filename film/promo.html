@@ -1,0 +1,97 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#000"><canvas id="c" width="1920" height="1080"></canvas><script>
+// Promo films for Grok Games Studios, drawn frame by frame on one canvas. film/promo.js steps it and encodes.
+const W = 1920, H = 1080, c = document.getElementById('c'), x = c.getContext('2d'), P = new URLSearchParams(location.search), WHICH = P.get('v') || 'main';
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), seg = (n, a, b) => cl((n - a) / (b - a)), lerp = (a, b, t) => a + (b - a) * t;
+const out = t => 1 - (1 - t) ** 3, out5 = t => 1 - (1 - t) ** 5, io = t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, rnd = (i, s = 1) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
+const LIGHT = '#e8e8e5', INK = '#0b0b0c', MONO = '"DejaVu Sans Mono",monospace';
+const font = (px, w = 700, f = 'Barlow') => `${w} ${px}px ${f}`;
+// ---- footage ----
+const cache = new Map(); let needs = [];
+function F(world, f) { f = cl(Math.round(f), 0, 239); const k = `${world}/${f}`; let im = cache.get(k); if (!im) { im = new Image(); im.src = `/f/${k}.jpg`; im.ok = im.decode().catch(() => {}); cache.set(k, im); if (cache.size > 90) cache.delete(cache.keys().next().value); } needs.push(im.ok); return im; }
+function foot(im, { s = 1, ox = 0, oy = 0, a = 1, blur = 0 } = {}) { if (!im.complete || !im.naturalWidth) return; x.save(); x.globalAlpha *= a; if (blur) x.filter = `blur(${blur}px)`; x.translate(W / 2 + ox, H / 2 + oy); x.scale(s, s); x.drawImage(im, -W / 2, -H / 2, W, H); x.restore(); }
+// ---- brand mark ----
+const M1 = new Path2D('M26 2.7H9.5L4.7 7.5v13L9.5 25.3H23.3V14H14'), M2 = new Path2D('M54 2.7H37.5l-4.8 4.8v13l4.8 4.8H51.3V18.6'), M3 = new Path2D('M54 14H42');
+function mark(cx, cy, w, color, p = 1) { const k = w / 60; x.save(); x.translate(cx - w / 2, cy - w / 4); x.scale(k, k); x.transform(1, 0, Math.tan(-8 * Math.PI / 180), 1, 3.5, 1); x.strokeStyle = color; x.lineWidth = 5.4; x.lineJoin = 'miter'; x.lineCap = 'butt'; [[M1, 80, 0], [M2, 66, .15], [M3, 12, .5]].forEach(([m, len, d]) => { const q = cl((p - d) / (1 - d)); if (q <= 0) return; x.setLineDash([len, len]); x.lineDashOffset = len * (1 - out(q)); x.stroke(m); }); x.restore(); }
+// ---- type ----
+function text(s, px, X, Y, { color = '#fff', a = 1, w = 700, ls = -0.02, align = 'left', blur = 0, dx = 0, dy = 0, sc = 1, f = 'Barlow', shadow = 0 } = {}) { if (a <= 0) return 0; x.save(); x.font = font(px, w, f); x.letterSpacing = `${px * ls}px`; x.textAlign = align; x.textBaseline = 'alphabetic'; x.globalAlpha *= a; x.fillStyle = color; if (blur > .3) x.filter = `blur(${blur}px)`; if (shadow) { x.shadowColor = `rgba(0,0,0,${shadow})`; x.shadowBlur = 40; } x.translate(X + dx, Y + dy); x.scale(sc, sc); x.fillText(s, 0, 0); const m = x.measureText(s).width; x.restore(); return m; }
+const slam = (s, px, X, Y, n, at, o = {}) => { const p = seg(n, at, at + 6); if (n < at) return; text(s, px, X, Y, { ...o, a: out(p), blur: (1 - out(p)) * 26, dx: (1 - out5(p)) * -70 }); };
+const caption = (s, n, at, end) => { if (n < at || n >= end) return; const p = out5(seg(n, at, at + 7)); text(s, 170, 92, 990, { a: p, dy: (1 - p) * 34, shadow: .5, ls: -.035 }); };
+function tag(a = 1) { x.save(); x.globalAlpha = a * .9; mark(1640, 64, 44, '#fff'); x.restore(); text('GROK GAMES STUDIOS', 17, 1672, 70, { a: a * .9, ls: .16 }); }
+// ---- cards ----
+function dots(n, color, seed = 1) { x.save(); x.fillStyle = color; for (let i = 0; i < 9; i++) { const px = rnd(i, seed) * W, py = rnd(i, seed + 5) * H, cols = 8 + Math.floor(rnd(i, seed + 2) * 10), rows = 6 + Math.floor(rnd(i, seed + 3) * 8); x.globalAlpha = .1 + rnd(i, seed + 9) * .1; for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) x.fillRect(px + a * 11, py + b * 11 + Math.sin(n * .03 + i) * 4, 2.2, 2.2); } x.restore(); }
+function lightCard(n) { const g = x.createRadialGradient(W * .4, H * .4, 100, W / 2, H / 2, 1300); g.addColorStop(0, '#f3f3f1'); g.addColorStop(1, '#d9d9d5'); x.fillStyle = g; x.fillRect(0, 0, W, H); dots(n, '#000', 3); }
+function darkCard(n) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.save(); x.fillStyle = '#fff'; for (let i = 0; i < 90; i++) for (let j = 0; j < 9; j++) { const px = i * 22 + (j % 2) * 11, w = Math.sin(i * .16 + n * .03 + j * .5) * 26 + Math.sin(i * .05 - n * .02) * 40; x.globalAlpha = .05 + .16 * (j / 9) * (.5 + .5 * Math.sin(i * .21 + j + n * .02)); x.fillRect(px, 900 + j * 26 + w * .6, 2.4, 2.4); } x.restore(); }
+function boxed(s, px, X, Y, n, at, color = INK) { slam(s, px, X, Y, n, at, { color, ls: -.04 }); const p = seg(n, at + 5, at + 11); if (p <= 0) return; x.save(); x.font = font(px); x.letterSpacing = `${px * -.04}px`; const w = x.measureText(s).width; x.globalAlpha = p * .55; x.strokeStyle = color; x.lineWidth = 1.5; x.strokeRect(X - 8, Y - px * .78, (w + 14) * out(p), px * .98); x.restore(); text(`x: ${String(Math.round(X)).padStart(4, '0')}  y: ${Math.round(Y - px * .78)}`, 13, X - 8, Y - px * .78 - 9, { color, a: p * .7, w: 400, f: MONO, ls: 0 }); }
+function wipe(p, drawNew) { const e = lerp(W + 260, -900, io(p)), sk = 620; x.save(); x.beginPath(); x.moveTo(e + sk, 0); x.lineTo(W + 900, 0); x.lineTo(W + 900, H); x.lineTo(e, H); x.closePath(); x.clip(); drawNew(); x.restore(); x.fillStyle = '#000'; x.beginPath(); x.moveTo(e + sk - 110, 0); x.lineTo(e + sk, 0); x.lineTo(e, H); x.lineTo(e - 110, H); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(e + sk - 116, 0); x.lineTo(e + sk - 110, 0); x.lineTo(e - 110, H); x.lineTo(e - 116, H); x.fill(); }
+const flash = a => { if (a > 0) { x.save(); x.globalAlpha = cl(a); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.restore(); } };
+// ---- the prompt box ----
+function cursor(X, Y) { x.save(); x.translate(X, Y); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, 44); x.lineTo(11, 34); x.lineTo(19, 52); x.lineTo(27, 48); x.lineTo(19, 31); x.lineTo(33, 31); x.closePath(); x.fillStyle = '#fff'; x.strokeStyle = '#000'; x.lineWidth = 3; x.stroke(); x.fill(); x.restore(); }
+function promptUI(n, { say, typeA, typeB, moveA, click, bg }) {
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H); if (bg) { foot(bg, { a: .42, blur: 7, s: 1.05 }); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.5, 'rgba(0,0,0,.2)'); g.addColorStop(1, 'rgba(0,0,0,.75)'); x.fillStyle = g; x.fillRect(0, 0, W, H); } else dots(n, '#fff', 8);
+  const z = 1 + .06 * seg(n, typeA - 10, click) + .5 * out(seg(n, click + 4, click + 12)) ** 2, bw = 1300, bh = 124, bx = (W - bw) / 2, by = 520, btn = 300, chars = Math.floor(seg(n, typeA, typeB) * say.length), pressed = n >= click && n < click + 4;
+  x.save(); x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-W / 2, -H / 2);
+  mark(bx + 70, by - 150, 140, '#fff', seg(n, typeA - 14, typeA + 6)); text('Describe your game', 40, bx + 2, by - 38, { w: 400, a: .8 * seg(n, typeA - 10, typeA - 2), ls: 0 });
+  x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(bx, by, bw, bh); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(bx, by, bw, bh);
+  x.save(); x.beginPath(); x.rect(bx, by, bw - btn, bh); x.clip(); const tw = text(say.slice(0, chars), 46, bx + 36, by + 78, { w: 400, ls: 0 }); if (chars < say.length ? true : Math.floor(n / 8) % 2 === 0) { x.fillStyle = '#fff'; x.fillRect(bx + 40 + tw, by + 34, 4, 56); } x.restore();
+  x.fillStyle = pressed ? '#000' : '#fff'; x.fillRect(bx + bw - btn, by, btn, bh); text('LAUNCH', 30, bx + bw - btn / 2, by + 73, { color: pressed ? '#fff' : '#000', align: 'center', ls: .1 });
+  const r = seg(n, click, click + 12); if (r > 0 && r < 1) { x.strokeStyle = `rgba(255,255,255,${1 - r})`; x.lineWidth = 3; x.beginPath(); x.arc(bx + bw - btn / 2, by + bh / 2, 40 + r * 240, 0, 7); x.stroke(); }
+  const m = io(seg(n, moveA, click - 3)); if (n >= moveA - 12) cursor(lerp(1560, bx + bw - btn / 2 - 6, m) + (1 - seg(n, moveA - 12, moveA)) * 300, lerp(900, by + bh / 2 - 4, m) + (pressed ? 4 : 0));
+  x.restore(); flash(seg(n, click + 6, click + 12) ** 2);
+}
+// ---- end card ----
+function endCard(n, at, line, fadeAt) {
+  darkCard(n); const p = seg(n, at, at + 20); mark(W / 2, 318, 440, '#fff', p); text('GROK GAMES STUDIOS', 74, W / 2, 560, { align: 'center', ls: .16, a: out(seg(n, at + 8, at + 18)), dy: (1 - out(seg(n, at + 8, at + 18))) * 20 });
+  const ch = Math.floor(seg(n, at + 18, at + 18 + line.length * 1.1) * line.length); text(line.slice(0, ch), 66, W / 2, 686, { align: 'center', w: 400, ls: -.01, a: .95 });
+  const q = out5(seg(n, at + 18 + line.length * 1.1 + 6, at + 18 + line.length * 1.1 + 16)); if (q > 0) { const pw = 580 * (.8 + .2 * q), ph = 104; x.save(); x.globalAlpha = q; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(W / 2 - pw / 2, 760, pw, ph, 52); x.fill(); x.restore(); text('@GrokGameStudios', 44, W / 2, 827, { color: '#000', align: 'center', ls: 0, a: q }); }
+  if (fadeAt) { x.save(); x.globalAlpha = seg(n, fadeAt, fadeAt + 12); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.restore(); }
+}
+// ---- films ----
+const CODE = `boot({ title: 'Last Tow', world: 'mars', unit: 'rovers' }, g => {|  const truck = g.add(g.models.rover('#f2f2ee'));|  g.drive(truck, { speed: 30 });|  g.chase(truck, { dist: 11, height: 4 });|  let storm = 95, towing = null, saved = 0;|  const wrecks = Array.from({ length: 6 }, (_, i) => {|    const p = g.spot(40 + i * 18, 70 + i * 22);|    const w = g.add(g.models.rover('#8d9299'), p.x, p.y, p.z);|    w.userData.battery = 60 + i * 8;|    return w;|  });|  g.tick((dt, t) => {|    truck.userData.step(dt * (towing ? .62 : 1));|    storm -= dt;|    g.objective(\`Storm lands in \${Math.ceil(storm)}s\`);|    if (storm <= 0) return g.lose('The storm got you.');|    for (const w of wrecks) {|      w.userData.battery -= dt;|      if (!towing && g.near(w, truck, 4)) { towing = w; g.sound('pick'); }|    }|    if (towing) {|      towing.position.lerp(truck.position, dt * 2);|      if (g.near(truck, base, 9)) { saved++; g.score = saved; towing = null; }|    }|    if (saved === 6) g.win('Everyone made it home.');|  });|});`.split('|');
+const STAGES = ['Brief', 'Write', 'Check', 'Play', 'Review', 'Ship'];
+function codeScene(n, a, b) { // a..b frames; the inset game grows to fill the frame at the end
+  x.fillStyle = '#050506'; x.fillRect(0, 0, W, H); const t = seg(n, a, b - 8), total = CODE.join('\n').length, shown = Math.floor(out(t) * 1.05 * total); let left = shown, y = 120; x.save(); x.beginPath(); x.rect(0, 80, 1120, 690); x.clip(); const lines = []; for (const l of CODE) { if (left <= 0) break; lines.push(l.slice(0, left)); left -= l.length + 1; } const skip = Math.max(0, lines.length - 19);
+  lines.slice(skip).forEach((l, i) => text(l, 27, 92, 130 + i * 35, { w: 400, f: MONO, ls: 0, a: i === lines.length - skip - 1 ? 1 : .62 })); x.restore(); text('last-tow.js  v1', 20, 92, 70, { w: 400, f: MONO, ls: 0, a: .5 });
+  const st = Math.min(5, Math.floor(seg(n, a + 4, b - 10) * 6)); STAGES.forEach((s, i) => { const Y = 150 + i * 62, on = i === st, done = i < st; x.beginPath(); x.arc(1250, Y - 13, on ? 11 : 8, 0, 7); x.fillStyle = done || on ? '#fff' : '#000'; x.strokeStyle = `rgba(255,255,255,${done || on ? 1 : .4})`; x.lineWidth = 2.5; x.fill(); x.stroke(); if (i < 5) { x.fillStyle = `rgba(255,255,255,${done ? 1 : .25})`; x.fillRect(1249, Y + 4, 2.5, 34); } text(s, 40, 1290, Y, { w: on ? 700 : 400, a: on ? 1 : done ? .75 : .4, ls: 0 }); });
+  caption('Grok builds it.', n, a + 3, b - 6);
+  if (st >= 3) { const g = out5(seg(n, b - 8, b)), pop = out5(seg(n, a + 4 + (b - a - 14) * .5, a + 12 + (b - a - 14) * .5)), w = lerp(560, W, g), h = w * 9 / 16, X = lerp(1240, 0, g), Y = lerp(610, 0, g); x.save(); x.globalAlpha = pop; x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.translate(X, Y); x.scale(w / W, w / W); x.translate(W / 2, H / 2); x.translate(-W / 2, -H / 2); foot(F('mars', 20 + n - a)); x.restore(); if (g < 1) { x.strokeStyle = `rgba(255,255,255,${pop})`; x.lineWidth = 3; x.strokeRect(X, Y, w, h); } }
+}
+function slicesIn(im, p) { for (let i = 0; i < 9; i++) { const q = out5(cl(p * 1.7 - i * .07)), dir = i % 2 ? 1 : -1, y = i * 120; x.save(); x.beginPath(); x.rect(0, y, W, 121); x.clip(); x.translate(dir * (1 - q) * W, 0); x.drawImage(im, 0, 0, W, H); x.restore(); } }
+function strips(im, n, k) { for (let i = 0; i < 14; i++) { const y = i * 78, d = (rnd(i, n) - .5) * 420 * k; x.drawImage(im, 0, y, W, 78, d, y, W, 78); } if (k > .6) { x.save(); x.globalCompositeOperation = 'difference'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.restore(); } }
+function smear(im, ox, oy, amt, vert) { for (let i = -5; i <= 5; i++) foot(im, { ox: ox + (vert ? 0 : i * amt / 5), oy: oy + (vert ? i * amt / 5 : 0), a: i === -5 ? 1 : .3 }); }
+
+function main(n) { const B = 15, b = n / B;
+  if (b < 4) { lightCard(n); boxed('Describe', 250, 150, 430, n, 2); boxed('a game.', 250, 150, 690, n, B + 2); if (b >= 3.3) wipe(seg(b, 3.3, 4), () => promptUI(4 * B, SAY)); return; }
+  if (b < 10) return promptUI(n, SAY);
+  if (b < 14) return codeScene(n, 10 * B, 14 * B);
+  if (b < 24) { const shots = [['mars', 80, 'Mars.'], ['neon', 34, 'Neon city.'], ['orbit', 44, 'Orbit.'], ['reef', 40, 'Deep reef.'], ['ice', 40, 'Ice moon.']], i = Math.floor((b - 14) / 2), s = 14 * B + i * 30, k = n - s, [w, o, cap] = shots[i], im = F(w, o + k), pv = i ? shots[i - 1] : null, pim = pv && k < 10 ? F(pv[0], pv[1] + 30 + k) : null, z = 1 + .05 * k / 30;
+    if (i === 0) { foot(F('mars', 20 + n - 10 * B), { s: 1.14 - .14 * out5(seg(k, 0, 9)) }); flash(1 - seg(k, 0, 5)); }
+    if (i === 1) { const p = io(seg(k, 0, 8)), a = Math.sin(Math.PI * p) * 300; if (p < 1) { smear(pim, -p * W, 0, a); smear(im, (1 - p) * W, 0, a); } else foot(im, { s: z }); }
+    if (i === 2) { if (k < 3) { foot(pim); flash(k / 3 + .34); } else { foot(im, { s: z }); flash(1 - seg(k, 3, 9)); } }
+    if (i === 3) { const p = seg(k, 0, 9); if (p < 1) { foot(pim); wipe(p, () => foot(im, { s: z })); } else foot(im, { s: z }); }
+    if (i === 4) { const p = seg(k, 0, 10); if (p < 1) foot(pim, { s: 1 + .12 * p }); foot(im, { s: z + .08 * (1 - out(p)), a: p }); }
+    const g = x.createLinearGradient(0, 620, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 620, W, 460); caption(cap, n, s + (i === 1 || i === 3 ? 6 : 3), s + 30); tag(); return; }
+  if (b < 28) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const up = out5(seg(b, 27.4, 28)) * -1200, sh = (k => k >= 0 && k < 3 ? (rnd(n, 2) - .5) * 26 : 0); ['One coin.', 'One agent.', 'One game.'].forEach((s, i) => { const at = (24 + i) * B, p = seg(n, at, at + 6); if (n >= at) text(s, 230, 110 + sh(n - at), 330 + i * 250 + up, { ls: -.04, sc: 1.18 - .18 * out5(p), blur: (1 - p) * 14, a: i === Math.min(2, Math.floor(b - 24)) ? 1 : .34 }); }); return; }
+  if (b < 32) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); dots(n, '#fff', 12); slam('Trading fees pay', 150, 100, 300, n, 28 * B + 1, { ls: -.035 }); slam('for every build.', 150, 100, 460, n, 28 * B + 6, { ls: -.035 }); const p = seg(b, 28.8, 31.5), X0 = 100, X1 = 1820, Y = 760; x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(X0, Y, X1 - X0, 16); x.fillStyle = '#fff'; x.fillRect(X0, Y, (X1 - X0) * p, 16); [.25, .5, .75, 1].forEach((v, i) => { const q = out5(cl((p - v) * 14 + 1) * (p >= v - .001 ? 1 : 0)); if (p >= v - .001) { text('v' + (i + 1), 84, X0 + (X1 - X0) * v, Y - 44, { align: 'right', sc: 1.5 - .5 * q, a: q }); x.fillRect(X0 + (X1 - X0) * v - 3, Y - 22, 3, 60); } }); text('Creator fees in', 46, X0, Y + 90, { w: 400, a: .7, ls: 0 }); text('Versions shipped', 46, X1, Y + 90, { w: 400, a: .7, ls: 0, align: 'right' }); flash(seg(b, 31.7, 32)); return; }
+  if (b < 33) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const p = io(seg(b, 32, 33)); x.fillStyle = '#fff'; for (let i = 0; i < 700; i++) { const a = rnd(i, 1) * 6.283, R = lerp(300 + rnd(i, 2) * 1100, rnd(i, 3) * 60, p), s = 2 + rnd(i, 4) * 5; x.globalAlpha = .4 + rnd(i, 5) * .6; x.beginPath(); x.arc(W / 2 + Math.cos(a + p * 2) * R, H / 2 + Math.sin(a + p * 2) * R * .6, s * (1 - p * .5), 0, 7); x.fill(); } x.globalAlpha = 1; return; }
+  if (b < 34.5) { lightCard(n); const p = out5(seg(b, 33, 33.6)), s = 1.1 - .1 * p; x.save(); x.translate(W / 2, H / 2); x.scale(s, s); x.translate(-W / 2, -H / 2); mark(W / 2, 450, 420, INK); text('GROK GAMES STUDIOS', 62, W / 2, 700, { color: INK, align: 'center', ls: .16 }); x.globalAlpha = .5; x.strokeStyle = INK; x.lineWidth = 1.5; x.strokeRect(W / 2 - 420, 300, 840, 460); x.restore(); text('x: 0540  y: 300', 13, W / 2 - 420, 290, { color: INK, w: 400, f: MONO, ls: 0, a: .7 }); flash(1 - seg(b, 33, 33.25)); return; }
+  endCard(n, 34.5 * B, 'You describe it. Grok builds it.', 41.2 * B); if (b < 34.8) flash(1 - seg(b, 34.5, 34.8));
+}
+const SAY = { say: 'Tow broken rovers home before the storm hits', typeA: 4.4 * 15, typeB: 7.4 * 15, moveA: 7.4 * 15, click: 9 * 15, get bg() { return F('mars', 150); } };
+
+function teaser(n) { const B = 12, b = n / B;
+  if (b < 5) return promptUI(n, { say: 'Outrun an avalanche with a flare gun', typeA: 6, typeB: 3.4 * B, moveA: 3.3 * B, click: 4.3 * B });
+  if (b < 15) { const shots = [['ice', 60, 'Games'], ['orbit', 46, 'built'], ['neon', 100, 'and run'], ['reef', 90, 'by'], ['mars', 150, 'Grok.']], i = Math.floor((b - 5) / 2), s = 5 * B + i * 24, k = n - s, [w, o, cap] = shots[i], im = F(w, o + k), pv = i ? shots[i - 1] : null, pim = pv && k < 8 ? F(pv[0], pv[1] + 24 + k) : null, z = 1.08 - .08 * out(seg(k, 0, 24));
+    if (i === 0) { foot(im, { s: z }); flash(1 - seg(k, 0, 6)); }
+    if (i === 1) { const p = seg(k, 0, 8); if (p < 1) { foot(pim); slicesIn(im, p); } else foot(im, { s: z }); }
+    if (i === 2) { if (k < 3) foot(pim, { s: 1 + k * .45, blur: k * 7 }); else foot(im, { s: 1.5 - .5 * out5(seg(k, 3, 9)), blur: (1 - seg(k, 3, 7)) * 12 }); }
+    if (i === 3) { if (k < 5) strips(im, n, 1 - k / 5); else foot(im, { s: z }); }
+    if (i === 4) { const p = io(seg(k, 0, 7)); if (p < 1) { smear(pim, 0, -p * H, Math.sin(Math.PI * p) * 200, true); smear(im, 0, (1 - p) * H, Math.sin(Math.PI * p) * 200, true); } else foot(im, { s: z }); }
+    x.fillStyle = 'rgba(0,0,0,.38)'; x.fillRect(0, 0, W, H); const p = out5(seg(k, 2, 8)); text(cap, 400, W / 2, 680, { align: 'center', ls: -.045, sc: 1.25 - .25 * p, a: seg(k, 1, 3), shadow: .5 }); tag(); if (b > 14.75) flash(seg(b, 14.75, 15)); return; }
+  if (b < 18) { lightCard(n); boxed('Describe it.', 240, 150, 440, n, 15 * B + 1); boxed('Launch it.', 240, 150, 700, n, 16 * B + 1); flash(1 - seg(b, 15, 15.3)); if (b >= 17.4) wipe(seg(b, 17.4, 18), () => endCard(18 * B, 18 * B, '')); return; }
+  endCard(n, 18 * B, 'Launching soon.', 23.1 * B);
+}
+const FILM = WHICH === 'teaser' ? { draw: teaser, frames: 288 } : { draw: main, frames: 630 };
+window.frames = FILM.frames;
+window.renderFrame = async n => { for (let pass = 0; pass < 2; pass++) { needs = []; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.filter = 'none'; x.globalCompositeOperation = 'source-over'; FILM.draw(n); if (!pass) await Promise.all(needs); } return c.toDataURL('image/jpeg', .92); };
+window.ready = Promise.all([new FontFace('Barlow', 'url(/fonts/barlow-latin-700-normal.woff2)', { weight: '700' }).load(), new FontFace('Barlow', 'url(/fonts/barlow-latin-400-normal.woff2)', { weight: '400' }).load()]).then(fs => fs.forEach(f => document.fonts.add(f)));
+</script>
