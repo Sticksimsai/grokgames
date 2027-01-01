@@ -146,4 +146,15 @@ def code(path):
   for i in range(4): m.add(6.6 + i * .5, kick(.9), rev=.03); m.add(6.6 + i * .5, bass(N('C2'), .3, .8, 1.6), rev=0); m.add(6.85 + i * .5, hat(.6, .04), pan=.3, rev=.05)
   for i, f in enumerate(['C4', 'E4', 'G4', 'C5']): m.add(7.43 + i * .07, bell(N(f), .7, .8), rev=.6)
   endcard(m, 8.73, 21); m.out(path, .4)
-dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code)[sys.argv[1]](sys.argv[2])
+def own(path):
+  m = Mix(12); m.add(.07, thud(1.1, 75), rev=.45); m.add(.4, thud(1.2, 100), rev=.45)
+  roots = ['F2', 'G2', 'A#1', 'C2']; ch = [['F4', 'A4', 'C5'], ['G4', 'A#4', 'D5'], ['A#3', 'D4', 'F4'], ['C4', 'E4', 'G4']]
+  fx = [lambda: np.concatenate([tick(1.3) for _ in range(10)]), lambda: whoosh(.45, 300, 6000, .9), lambda: whoosh(.4, 1500, 11000, .8, True), lambda: sweep(.4, 300, 1400, 1) * env(.4, .01, 5) * .3]
+  for i in range(4):
+    t = 1 + i * 2; m.add(t, fx[i](), pan=(-1) ** i * .3, rev=.3); m.add(t + .3, kick(1.1), rev=.04); m.add(t + .3, bass(N(roots[i]), .7, 1, 2), rev=.05)
+    for e in range(22): m.add(t + .2 + e * .0334, tick(.55), pan=-.4 + rng.uniform(0, .2), rev=.04)
+    for j, f in enumerate(ch[i]): m.add(t + .95 + j * .06, bell(N(f), .8, .7), pan=-.3 + j * .3, rev=.6)
+    for e in range(1, 4): m.add(t + .3 + e * .5, kick(.6), rev=.03); m.add(t + .55 + (e - 1) * .5, hat(.5, .04), pan=.3, rev=.05); m.add(t + .3 + e * .5, bass(N(roots[i]), .2, .6, 1.5), rev=0)
+    m.add(t + 1.3, clap(.8), rev=.3)
+  m.add(8.55, riser(.45, .5), rev=.3); endcard(m, 9.0, 18); m.out(path, .4)
+dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own)[sys.argv[1]](sys.argv[2])
