@@ -201,4 +201,9 @@ def walk(path):
   for k in range(6): t = 9.87 + k * .5; m.add(t, kick(.9), rev=.03); m.add(t + .25, clap(.5) if k % 2 else hat(.6, .05), rev=.2); m.add(t, bass(N('E2'), .3, .8, 1.5), rev=0)
   m.add(11.0, whoosh(.3, 800, 9000, .8, True), rev=.3); m.add(11.13, impact(.7, 1), rev=.4); m.add(12.87, whoosh(.35, 300, 6000, .8), pan=-.2, rev=.3); m.add(13.43, click(), rev=.2); m.add(13.55, bell(N('G#5'), .5, 1), rev=.6)
   m.add(14.4, riser(.47, .5), rev=.3); endcard(m, 14.87, 21); m.out(path, .45)
-dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk)[sys.argv[1]](sys.argv[2])
+def cutdemo(path):
+  m = Mix(11); m.add(4.9, whoosh(.5, 300, 7000, .9), rev=.3); m.add(5.05, impact(.9, 1.4), rev=.5)
+  for i in range(5): t = 5.05 + i * .5; m.add(t, kick(.9), rev=.03); m.add(t, bass(N('D2'), .3, .8, 1.6), rev=0); m.add(t + .25, hat(.6, .04), pan=.3, rev=.05)
+  for i, f in enumerate(['D4', 'F4', 'A4', 'D5']): m.add(5.4 + i * .3, bell(N(f), .6, .8), pan=-.3 + i * .2, rev=.6)
+  m.add(7.4, riser(.47, .5), rev=.3); endcard(m, 7.87, 27); m.out(path, .4)
+dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
