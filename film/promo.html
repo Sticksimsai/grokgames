@@ -90,7 +90,50 @@ function teaser(n) { const B = 12, b = n / B;
   if (b < 18) { lightCard(n); boxed('Describe it.', 240, 150, 440, n, 15 * B + 1); boxed('Launch it.', 240, 150, 700, n, 16 * B + 1); flash(1 - seg(b, 15, 15.3)); if (b >= 17.4) wipe(seg(b, 17.4, 18), () => endCard(18 * B, 18 * B, '')); return; }
   endCard(n, 18 * B, 'Launching soon.', 23.1 * B);
 }
-const FILM = WHICH === 'teaser' ? { draw: teaser, frames: 288 } : { draw: main, frames: 630 };
+// ---- three shorter films ----
+function worlds(n) {
+  if (n < 24) { lightCard(n); boxed('Pick a world.', 230, 150, 600, n, 2); return; }
+  if (n >= 204) { endCard(n, 204, 'Five worlds. Your game.', 258); flash(1 - seg(n, 204, 210)); return; }
+  const L = [['mars', 60, 'Mars'], ['neon', 40, 'Neon city'], ['orbit', 50, 'Orbit'], ['reef', 60, 'Deep reef'], ['ice', 50, 'Ice moon']], i = Math.floor((n - 24) / 36), k = (n - 24) % 36, [w, o, name] = L[i], im = F(w, o + k), pim = i && k < 11 ? F(L[i - 1][0], L[i - 1][1] + 36 + k) : null, p = seg(k, 0, 10), z = 1.06 - .06 * out(seg(k, 0, 36)), draw = () => foot(im, { s: z });
+  if (i === 0) { draw(); const q = io(p), h = H / 2 * (1 - q); x.fillStyle = LIGHT; x.fillRect(0, 0, W, h); x.fillRect(0, H - h, W, h); }
+  if (i === 1) { if (p < 1) { foot(pim); const r = out5(p) * 1250; x.save(); x.beginPath(); x.arc(W / 2, H / 2, r, 0, 7); x.clip(); draw(); x.restore(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.arc(W / 2, H / 2, r, 0, 7); x.stroke(); } else draw(); }
+  if (i === 2) { if (p < 1) { foot(pim); for (let c = 0; c < 8; c++) { const q = out5(cl(p * 1.6 - c * .07)); x.save(); x.beginPath(); x.rect(c * 240, 0, 240 * q, H); x.clip(); draw(); x.restore(); } } else draw(); }
+  if (i === 3) { const q = io(p); if (q < 1) { foot(pim, { oy: -q * H }); foot(im, { oy: (1 - q) * H }); } else draw(); }
+  if (i === 4) { if (p < 1) { foot(pim); const d = io(p) * 1400; x.save(); x.beginPath(); x.moveTo(W / 2 - d + 300, 0); x.lineTo(W / 2 + d + 300, 0); x.lineTo(W / 2 + d - 300, H); x.lineTo(W / 2 - d - 300, H); x.closePath(); x.clip(); draw(); x.restore(); } else draw(); }
+  const g = x.createLinearGradient(0, 600, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.65)'); x.fillStyle = g; x.fillRect(0, 600, W, 480);
+  caption(name + '.', n, 24 + i * 36 + 5, 24 + i * 36 + 36); for (let j = 0; j < 5; j++) { x.fillStyle = `rgba(255,255,255,${j <= i ? 1 : .3})`; x.fillRect(96 + j * 64, 64, 52, 5); } tag();
+}
+function fuel(n) {
+  if (n < 45) { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); dots(n, '#fff', 5); slam('Trading', 260, 110, 450, n, 2, { ls: -.04 }); slam('is the fuel.', 260, 110, 720, n, 14, { ls: -.04 }); return; }
+  if (n >= 200) { endCard(n, 200, 'More trading, more builds.', 288); flash(1 - seg(n, 200, 206)); return; }
+  const k = n - 45; foot(F('neon', 30 + k), { s: 1.05 }); x.fillStyle = 'rgba(0,0,0,.76)'; x.fillRect(0, 0, W, H); text('Where the fees go', 84, 170, 220, { a: out(seg(k, 6, 16)) });
+  const N = [['Coin trades', 'People buy and sell'], ['Creator fees', 'Paid on every trade'], ['Agent wallet', 'The game’s own wallet'], ['Next version', 'Grok builds the update']], X0 = 170, GAP = 420, Y = 430, t = seg(k, 12, 120), head = X0 + t * GAP * 3;
+  x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(X0, Y - 2, GAP * 3, 4); x.fillStyle = '#fff'; x.fillRect(X0, Y - 3, head - X0, 6);
+  N.forEach(([a, b], i) => { const on = k >= 12 + i * 36, q = on ? out5(seg(k, 12 + i * 36, 24 + i * 36)) : 0, X = X0 + i * GAP; x.beginPath(); x.arc(X, Y, 11 + 7 * q + (on ? 16 * (1 - q) : 0), 0, 7); x.fillStyle = on ? '#fff' : '#000'; x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 3; x.fill(); x.stroke(); text(a, 50, X - 14, Y + 100, { a: .35 + .65 * q }); text(b, 30, X - 14, Y + 148, { w: 400, a: .75 * q, ls: 0 }); });
+  if (t > 0 && t < 1) { x.save(); x.shadowColor = '#fff'; x.shadowBlur = 34; x.beginPath(); x.arc(head, Y, 9, 0, 7); x.fillStyle = '#fff'; x.fill(); x.restore(); }
+  const ver = 1 + Math.min(3, Math.floor(seg(k, 118, 154) * 4)), level = cl(out(seg(k, 100, 118)) - .24 * (ver - 1)), bump = k - (118 + (ver - 1) * 9), a = out(seg(k, 92, 102));
+  text('Agent fuel', 40, 170, 770, { w: 400, a, ls: 0 }); x.globalAlpha = a; x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(170, 800, 1010, 24); x.fillStyle = '#fff'; x.fillRect(170, 800, 1010 * level, 24); x.globalAlpha = 1;
+  text('Version ' + ver, 110, 1750, 826, { align: 'right', a, sc: ver > 1 && bump >= 0 && bump < 6 ? 1.18 - .03 * bump : 1 });
+  const pin = seg(k, 0, 10); if (pin < 1) for (let c = 0; c < 12; c++) { x.fillStyle = '#000'; x.fillRect(c * 160, 0, 160 * (1 - out5(cl(pin * 1.5 - c * .04))) + 1, H); }
+}
+function voteList(k) {
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H); dots(k, '#fff', 21); text('What should it add next?', 84, 150, 210); text('Example requests', 26, 152, 262, { w: 400, a: .55, f: MONO, ls: 0 });
+  const rows = [['Night mode with headlights', 94], ['Add a boss every five waves', 93], ['Make the drones faster', 61]], press = (k >= 70 && k < 74) || (k >= 84 && k < 88), clicks = (k >= 70) + (k >= 84), sw = io(seg(k, 95, 110)), ys = [400 + sw * 190, 590 - sw * 190, 780];
+  rows.forEach(([s, v], i) => { const p = out5(seg(k, 12 + i * 10, 24 + i * 10)); if (p <= 0) return; const Y = ys[i], hit = i === 1 && press; x.save(); x.globalAlpha *= p; x.translate((1 - p) * 500, 0);
+    x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 2; x.beginPath(); x.moveTo(150, Y + 64); x.lineTo(1770, Y + 64); x.stroke();
+    x.fillStyle = hit ? '#fff' : '#000'; x.strokeStyle = '#fff'; x.lineWidth = 3; x.fillRect(150, Y - 70, 100, 100); x.strokeRect(150, Y - 70, 100, 100); x.beginPath(); x.moveTo(178, Y - 8); x.lineTo(200, Y - 34); x.lineTo(222, Y - 8); x.strokeStyle = hit ? '#000' : '#fff'; x.lineWidth = 5; x.stroke();
+    text(String(Math.round((i === 1 ? v + clicks : v) * p)), 84, 300, Y + 8); text(s, 62, 480, Y + 2, { w: 400, ls: 0 }); x.restore();
+    if (i === 1 && k >= 115) { const q = out5(seg(k, 115, 125)); x.strokeStyle = `rgba(255,255,255,${q})`; x.lineWidth = 4; x.strokeRect(126 - (1 - q) * 30, Y - 100 - (1 - q) * 20, 1668 + (1 - q) * 60, 172 + (1 - q) * 40); text('GOES INTO THE NEXT BUILD', 26, 1760, Y - 62, { align: 'right', ls: .12, a: q }); } });
+  if (k >= 44 && k < 112) { const m = io(seg(k, 48, 68)); cursor(lerp(1500, 194, m), lerp(960, 566, m) + (press ? 4 : 0)); }
+}
+function votes(n) {
+  const title = () => { lightCard(n); boxed('Players pick', 220, 150, 440, n, 2); boxed("what's next.", 220, 150, 690, n, 13); };
+  if (n < 40) return title();
+  if (n < 200) { const k = n - 40, q = io(seg(k, 0, 10)); if (q < 1) { x.save(); x.translate(-q * W, 0); title(); x.restore(); x.save(); x.translate((1 - q) * W, 0); voteList(k); x.restore(); } else voteList(k); return; }
+  if (n < 240) { const k = n - 200, p = io(seg(k, 0, 10)); foot(F('ice', 40 + k), { s: 1.08 - .08 * out(seg(k, 0, 40)) }); if (p < 1) { x.save(); x.globalAlpha = 1 - p; x.translate(W / 2, 400); x.scale(1 + 3 * p, 1 + 3 * p); x.translate(-W / 2, -400); voteList(160); x.restore(); } const g = x.createLinearGradient(0, 600, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.65)'); x.fillStyle = g; x.fillRect(0, 600, W, 480); caption('Version 4 is live.', n, 208, 240); tag(); return; }
+  endCard(n, 240, 'Ask for it. Vote for it.', 318); flash(1 - seg(n, 240, 246));
+}
+const FILMS = { main: [main, 630], teaser: [teaser, 288], worlds: [worlds, 270], fuel: [fuel, 300], votes: [votes, 330] }, FILM = { draw: (FILMS[WHICH] || FILMS.main)[0], frames: (FILMS[WHICH] || FILMS.main)[1] };
 window.frames = FILM.frames;
 window.renderFrame = async n => { for (let pass = 0; pass < 2; pass++) { needs = []; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.filter = 'none'; x.globalCompositeOperation = 'source-over'; FILM.draw(n); if (!pass) await Promise.all(needs); } return c.toDataURL('image/jpeg', .92); };
 window.ready = Promise.all([new FontFace('Barlow', 'url(/fonts/barlow-latin-700-normal.woff2)', { weight: '700' }).load(), new FontFace('Barlow', 'url(/fonts/barlow-latin-400-normal.woff2)', { weight: '400' }).load()]).then(fs => fs.forEach(f => document.fonts.add(f)));
