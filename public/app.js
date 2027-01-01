@@ -7,7 +7,7 @@ const U = r => preview ? '#' + r : r === 'home' ? '/' : '/' + r.replace(/^(coin|
 const here = () => preview ? location.hash.slice(1) || 'home' : location.pathname.slice(1).replace(/^(coin|docs|studio)\//, '$1-') || 'home';
 const go = r => { if (preview) location.hash = r; else { history.pushState(null, '', U(r)); route(); } };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const WORLDS = { mars: 'Mars', neon: 'Neon city', reef: 'Deep reef', ice: 'Ice moon', orbit: 'Orbit' }, RIDES = { rover: 'Rover', car: 'Car', ship: 'Ship', runner: 'On foot' };
+const WORLDS = { mars: 'Mars', neon: 'Neon city', reef: 'Deep reef', ice: 'Ice moon', orbit: 'Orbit', meadow: 'Meadow' }, RIDES = { rover: 'Rover', car: 'Car', ship: 'Ship', runner: 'On foot' };
 const IDEAS = [
   ['ice', 'runner', 'I want to outrun an avalanche with a flare gun and a backpack that gets heavier every time I pick something up'],
   ['neon', 'car', 'Getaway driver. Three drops across the city, and the cops get smarter after each one'],

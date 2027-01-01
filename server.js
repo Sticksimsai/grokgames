@@ -21,7 +21,7 @@ import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
-const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit', 'custom'], RIDES = ['rover', 'car', 'ship', 'runner'];
+const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit', 'meadow', 'custom'], RIDES = ['rover', 'car', 'ship', 'runner'];
 const SAMPLES = JSON.parse(readFileSync(`${ROOT}/public/samples.json`, 'utf8'));
 const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp4: 'video/mp4', glb: 'model/gltf-binary', webp: 'image/webp' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
