@@ -549,7 +549,7 @@ function stillBannerMars() { const Y0 = 220, BH = 640, im = F('mars', 30); x.fil
   const v = x.createLinearGradient(0, Y0, 0, Y0 + BH); v.addColorStop(0, 'rgba(0,0,0,.3)'); v.addColorStop(.3, 'rgba(0,0,0,0)'); v.addColorStop(.8, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.4)'); x.fillStyle = v; x.fillRect(0, Y0, W, BH);
   const X = 1130; mark(X + 76, Y0 + 150, 150, '#fff'); text('GROK GAMES STUDIOS', 34, X + 180, Y0 + 166, { ls: .16 });
   text('Describe a game.', 92, X, Y0 + 300, { ls: -.04 }); text('Grok builds it.', 92, X, Y0 + 396, { ls: -.04 });
-  text('One coin. One Grok agent. One game that keeps shipping.', 28, X + 4, Y0 + 456, { w: 400, ls: 0, a: .85 }); text('grokgames.studio', 26, W - 70, Y0 + BH - 44, { align: 'right', f: MONO, w: 400, ls: 0, a: .9, shadow: .9 }); }
+  text('grokgames.studio', 26, W - 70, Y0 + BH - 44, { align: 'right', f: MONO, w: 400, ls: 0, a: .9, shadow: .9 }); }
 // ---- "Studio first" launch film: same grammar as the first launch film, with the real interface filmed by film/ui-shots4.js ----
 function sfirst(n) { const B = 15, b = n / B, card = [1400, 900, 1780], full = [166, 330, 2980];
   if (b < 4) { lightCard(n); boxed('Build first.', 250, 150, 430, n, 2); boxed('Launch later.', 250, 150, 690, n, B + 2); if (b >= 3.3) wipe(seg(b, 3.3, 4), () => crop(F('ui', 40), [1240, 800, 2060])); return; }
