@@ -16,6 +16,7 @@ import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen, styleCheck } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
 import { hasHiggs, checkKey } from './lib/higgs.js';
+import { cardFor, warmCards } from './lib/card.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
 import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
@@ -193,11 +194,11 @@ const page = readFileSync(`${ROOT}/public/index.html`, 'utf8').replace('<meta ch
 const sampleCode = Object.fromEntries(readdirSync(`${ROOT}/samples`).map(f => [f.slice(0, -3), readFileSync(`${ROOT}/samples/${f}`, 'utf8')]));
 // ---- a coin's link posted on X plays the game inside the post: the coin page names a small player page, and X puts that page in a frame ----
 const attr = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const shotOf = c => `${SITE}/${c.has_poster ? `poster/${c.id}-${c.version}.jpg` : `img/${c.id}.jpg`}`;
+const shotOf = c => `${SITE}/${c.has_poster ? `poster/${c.id}-${c.version}.jpg` : `img/${c.id}.jpg`}`, cardOf = c => `${SITE}/card/${c.id}-${c.version}.jpg`;
 const cardCoin = id => one(`select c.id,c.name,c.ticker,c.prompt,c.version,(c.poster is not null) has_poster from coins c where c.id=$1 and ${SHOWN}`, id);
 async function coinPage(id) {
   const c = await cardCoin(id).catch(() => null); if (!c) return page;
-  const title = attr(`${c.name} ($${c.ticker})`), desc = attr(c.version ? `Play it right here. ${c.prompt}`.slice(0, 190) : c.prompt.slice(0, 190)), img = attr(shotOf(c)), tag = (re, v) => h => h.replace(re, v);
+  const title = attr(`${c.name} ($${c.ticker})`), desc = attr(c.version ? `Play it right here. ${c.prompt}`.slice(0, 190) : c.prompt.slice(0, 190)), img = attr(cardOf(c)), tag = (re, v) => h => h.replace(re, v);
   return [tag('<title>Grok Games Studios</title>', `<title>${title} on Grok Games Studios</title>`), tag(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`), tag(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`), tag(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${img}">`), tag(/<meta name="twitter:image"[^>]*>/, `<meta name="twitter:image" content="${img}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}">`),
     tag('<meta name="twitter:card" content="summary_large_image">', c.version ? `<meta name="twitter:card" content="player"><meta name="twitter:player" content="${SITE}/embed/${c.id}"><meta name="twitter:player:width" content="480"><meta name="twitter:player:height" content="480">` : '<meta name="twitter:card" content="summary_large_image">')].reduce((h, f) => f(h), page);
 }
@@ -234,6 +235,7 @@ http.createServer(async (req, res) => {
     if ((m = /^\/games\/([\w-]+)\.html$/.exec(p)) && sampleCode[m[1]]) return game(res, sampleCode[m[1]], m[1]);
     if ((m = /^\/play\/([0-9a-f]{12})$/.exec(p))) { const b = await one(`select b.code,c.name,c.layout,c.layout_v,c.version,c.live from coins c join builds b on b.coin=c.id and b.version=c.version where c.id=$1 and ${SHOWN}`, m[1]); if (!b) throw fail(404, 'Nothing to play yet.'); if (url.searchParams.get('from') === 'x') { const k = `p${m[1]}${ip(req)}`; if (!hits.has(k)) { hits.set(k, { n: 1, until: Date.now() + 600_000 }); q('update coins set plays=plays+1 where id=$1', m[1]).catch(() => {}); } } const lay = layoutOf(b), live = b.live ? liveOf(b) : null; return game(res, b.code, b.name, lay.length || live ? { ...(lay.length ? { layout: lay } : {}), ...(live ? { live } : {}) } : null); }
     if ((m = /^\/prep\/([a-z0-9-]{3,40})-([0-9a-f]{24})(\.mp4)?$/.exec(p))) { const pr = prepOf(m[1]); if (!pr || m[2] !== prepToken(m[1], SECRET)) throw fail(404, 'Not found.'); if (!m[3]) return game(res, pr.code, pr.name); const reel = trailerOf(pr); if (!reel) throw fail(404, 'Not found.'); res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': reel.length, 'cache-control': 'private, max-age=60', 'accept-ranges': 'none' }); return res.end(reel); }
+    if ((m = /^\/card\/([0-9a-f]{12})-\d{1,6}\.jpg$/.exec(p))) { limit('cd' + ip(req), 40, 60_000); const buf = await cardFor(m[1]).catch(e => (console.error('card', m[1], e.message), null)); if (buf) { res.writeHead(200, { 'content-type': MIME.jpg, 'content-length': buf.length, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }); return res.end(buf); } const c = await one(`select image, poster from coins c where c.id=$1 and ${SHOWN}`, m[1]); return picture(res, c?.poster?.split(',')[1] || c?.image); }
     if ((m = /^\/embed\/([0-9a-f]{12})$/.exec(p))) { const c = await cardCoin(m[1]); if (!c || !c.version) throw fail(404, 'Nothing to play yet.'); res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'public, max-age=60', 'content-security-policy': EMBED_CSP, 'x-content-type-options': 'nosniff' }); return res.end(embedPage(c)); }
     if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
     if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
@@ -249,6 +251,6 @@ http.createServer(async (req, res) => {
     if (/^\/(launch|feed|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end((m = /^\/coin\/([0-9a-f]{12})$/.exec(p)) ? await coinPage(m[1]) : page); }
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
-}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); });
+}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); setTimeout(() => warmCards().catch(e => console.error('cards', e.message)), 20_000).unref(); });
 console.log(`cutscenes: ${viaGrok() ? `Grok video (${VIDEO_MODEL()})` : hasHiggs() ? 'Higgsfield' : 'off'}`); if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
