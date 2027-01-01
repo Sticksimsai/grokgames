@@ -34,4 +34,10 @@ test('launch transaction: fits, pays the agent, and refuses tampering', async ()
   const extra = Transaction.from(Buffer.from(tx, 'base64')); extra.add(ComputeBudgetProgram.setLoadedAccountsDataSizeLimit?.({ bytes: 1e6 }) || SystemProgram.transfer({ fromPubkey: user.publicKey, toPubkey: user.publicKey, lamports: 1 })); assert.ok(sol.finishTx(sign(extra), message, mint.secret));
   const bad = Transaction.from(Buffer.from(tx, 'base64')); bad.instructions[3] = SystemProgram.transfer({ fromPubkey: user.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 1 }); assert.throws(() => sol.finishTx(sign(bad), message, mint.secret), /not the one/);
 });
+test('the agent loop picks up a queued coin by itself', async () => {
+  const { startAgents } = await import('../lib/agent.js'); script.length = 0; script.push('NOTE: Auto.\n```js\n' + good + '\n```', 'LGTM');
+  await q(`insert into coins(id,name,ticker,prompt,world,ride,creator,agent,agent_secret,status,balance_usd) values('bbbbbbbbbbbb','Auto','AUTO','rover game','mars','rover','w','a','s','queued',5)`);
+  startAgents('http://x'); let c; for (let i = 0; i < 40; i++) { c = await one(`select * from coins where id='bbbbbbbbbbbb'`); if (c.version) break; await new Promise(r => setTimeout(r, 250)); }
+  assert.equal(c.version, 1); assert.equal(c.status, 'live');
+});
 test.after(() => { fake.close(); setTimeout(() => process.exit(), 200); });

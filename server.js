@@ -4,7 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
-import { q, one } from './lib/db.js';
+import { q, one, dropLead } from './lib/db.js';
 import { composeGame } from './lib/compose.js';
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
@@ -94,7 +94,9 @@ async function settleLaunch(id, sig) {
 setInterval(async () => { try { for (const c of await q(`select id,launch_sig from coins where status='sending' and launch_sig is not null and created<now()-interval '3 minutes'`)) { const ok = await landed(c.launch_sig, 1); if (ok) await settleLaunch(c.id, c.launch_sig); else if (ok === false || (await one(`select created<now()-interval '15 minutes' old from coins where id=$1`, c.id)).old) await q(`update coins set status='dropped' where id=$1`, c.id); } } catch (e) { console.error('recheck', e.message); } }, 60_000).unref();
 
 // ---- games run with no access to the site, the wallet or the network ----
-const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${SITE} http://localhost:${PORT}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
+// The site can be reached on its own domain and on Render's. Games may load the kit from either.
+const ORIGINS = [...new Set([SITE, process.env.RENDER_EXTERNAL_URL, `http://localhost:${PORT}`].filter(Boolean))].join(' '), OLD_HOST = process.env.PUBLIC_URL && process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).host : null;
+const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${ORIGINS}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
 const SITE_CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 const game = (res, code, title) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title)); };
 const page = readFileSync(`${ROOT}/public/index.html`, 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8"><base href="/">').replaceAll('content="share.jpg"', `content="${SITE}/share.jpg"`);
@@ -111,7 +113,9 @@ async function readBody(req) { let s = '', n = 0; for await (const c of req) { i
 
 http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, SITE), p = decodeURIComponent(url.pathname); let m;
+    const url = new URL(req.url.replace(/^\/+/, '/'), SITE), p = decodeURIComponent(url.pathname); let m;
+    // pages on the old Render address move to the official domain. Files and coin metadata stay reachable on both.
+    if (OLD_HOST && req.headers.host === OLD_HOST && req.method === 'GET' && /^\/(launch|feed|docs(\/[a-z-]+)?|coin\/[\w-]+)?$/.test(p)) { res.writeHead(301, { location: SITE + url.pathname + url.search }); return res.end(); }
     if (p === '/healthz') return json(res, 200, { ok: true });
     if ((m = /^\/api\/coins\/([0-9a-f]{12})\/stream$/.exec(p))) {
       limit('e' + ip(req), 60, 60_000); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); res.write(':ok\n\n');
@@ -137,4 +141,4 @@ http.createServer(async (req, res) => {
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
 }).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
-process.on('SIGTERM', () => process.exit(0));
+process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
