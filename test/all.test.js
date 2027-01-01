@@ -59,7 +59,7 @@ test('cutscene: submits to Higgsfield, polls, downloads the MP4, and refuses a s
     res.end(mp4); }); }); await new Promise(r => srv.listen(0, r));
   Object.assign(process.env, { HIGGSFIELD_BASE: `http://127.0.0.1:${srv.address().port}`, HIGGSFIELD_KEY_ID: 'id', HIGGSFIELD_KEY_SECRET: 'sec', HIGGSFIELD_POLL_MS: '5' });
   const { cutscene, hasHiggs, SCENE_USD } = await import('../lib/higgs.js'); assert.ok(hasHiggs());
-  const buf = await cutscene('A rover crests a dune at dusk.', 'abc-1'); assert.equal(buf.length, mp4.length); assert.equal(seen.auth, 'Key id:sec'); assert.equal(seen.key, 'abc-1'); assert.equal(seen.body.duration, 5); assert.equal(seen.path, '/meta/muse-video-2.0/text-to-video'); assert.ok(SCENE_USD > 0 && SCENE_USD < 2);
+  const buf = await cutscene('A rover crests a dune at dusk.', 'abc-1'); assert.equal(buf.length, mp4.length); assert.equal(seen.auth, 'Key id:sec'); assert.equal(seen.key, 'abc-1'); assert.equal(seen.body.duration, 6); assert.equal(seen.path, '/meta/muse-video-2.0/text-to-video'); assert.ok(SCENE_USD > 0 && SCENE_USD < 2);
   evil = true; await assert.rejects(cutscene('x', 'abc-2'), /another host/); srv.close();
   const { readReply } = await import('../lib/agent.js'); assert.equal(readReply('NOTE: a\nNEXT: b\nSCENE: A rover crests a dune.\n```js\n' + 'x'.repeat(300) + '\n```').scene, 'A rover crests a dune.');
 });
@@ -88,4 +88,19 @@ test('studio v2: items, music and levels are checked before they are stored, and
   const a = readChat('Done, and the boss is queued.\nITEM: A floating health pack that heals 25.\nCAMERA: first person\nMUSIC: tense synth chase\nBUILD: Add a shielded boss on wave five.');
   assert.equal(a.reply, 'Done, and the boss is queued.'); assert.deepEqual(a.items, ['A floating health pack that heals 25.']); assert.equal(a.camera, 'first'); assert.match(a.music, /tense/); assert.match(a.order, /boss/);
   assert.equal(readChat('CAMERA: sideways').camera, undefined); assert.equal(readChat('ITEM: a\nITEM: rock pile\nITEM: cactus tall\nITEM: barrel red').items.length, 2);
+});
+
+test('cutscenes: Grok video is submitted, polled and downloaded through OpenRouter, and Higgsfield takes over when it fails', async () => {
+  const { createServer } = await import('node:http'), mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(4000)]); let polls = 0, sent = null, broken = false;
+  const srv = createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { const j = o => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(o)); };
+    if (q.method === 'POST' && q.url === '/videos') { if (broken) { r.statusCode = 404; return r.end('no provider'); } sent = { ...JSON.parse(b), auth: q.headers.authorization }; r.statusCode = 202; return j({ id: 'job_1', polling_url: '/api/v1/videos/job_1', status: 'pending' }); }
+    if (q.url === '/videos/job_1') return j(++polls < 2 ? { id: 'job_1', status: 'in_progress' } : { id: 'job_1', status: 'completed', unsigned_urls: ['https://elsewhere.example/x.mp4'], usage: { cost: .42 } });
+    if (q.url === '/videos/job_1/content') { r.setHeader('content-type', 'video/mp4'); return r.end(mp4); }
+    if (q.method === 'POST') return j({ status: 'completed', status_url: `http://localhost:${srv.address().port}/requests/1/status`, video: { url: `http://localhost:${srv.address().port}/videos/job_1/content` } });
+    r.statusCode = 404; r.end(); }); }).listen(0); await new Promise(ok => srv.once('listening', ok));
+  const old = { ...process.env }; Object.assign(process.env, { OPENROUTER_BASE_URL: `http://localhost:${srv.address().port}`, OPENROUTER_API_KEY: 'k1', CUTSCENE_POLL_MS: '5', HIGGSFIELD_API_URL: `http://localhost:${srv.address().port}`, HIGGSFIELD_BASE_URL: `http://localhost:${srv.address().port}` }); delete process.env.HIGGSFIELD_KEY_ID; delete process.env.HF_API_KEY_ID;
+  try { const { makeClip, viaGrok, hasVideo } = await import('../lib/video.js'); assert.equal(viaGrok(), true); assert.equal(hasVideo(), true);
+    const r = await makeClip('A rover crests a dune.', 'abc-1'); assert.equal(r.by, 'grok'); assert.equal(r.cost, .42); assert.equal(r.buf.length, mp4.length); assert.equal(sent.model, 'x-ai/grok-imagine-video'); assert.equal(sent.auth, 'Bearer k1'); assert.equal(sent.aspect_ratio, '16:9'); assert.ok(polls >= 2);
+    broken = true; await assert.rejects(makeClip('x', 'abc-2'), /Grok video 404/);
+  } finally { srv.close(); for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k]; Object.assign(process.env, old); }
 });

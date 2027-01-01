@@ -11,7 +11,8 @@ import { liveOf, liveEmpty, tidyLive } from './lib/live.js';
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
-import { hasHiggs, SCENE_USD, checkKey } from './lib/higgs.js';
+import { hasHiggs, checkKey } from './lib/higgs.js';
+import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
 import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -33,7 +34,7 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
 const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
@@ -86,7 +87,7 @@ const api = {
   },
   // ---- the Studio: only the wallet that launched the coin gets in ----
   'GET /api/coins/:id/studio': async (req, id) => { const c = await own(req, id), last = c.version ? await one('select scene, plan from builds where coin=$1 and version=$2', id, c.version) : null;
-    return { chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasHiggs(), sceneUsd: SCENE_USD }; },
+    return { chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasVideo(), sceneUsd: CLIP_USD() }; },
   'POST /api/coins/:id/chat': async (req, id, b) => { const c = await own(req, id); limit('c' + c.creator, 30, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); return chat(c, clean(b.message, 600, 'Your message'), b.picked); },
   'POST /api/coins/:id/layout': async (req, id, b) => { const c = await own(req, id); limit('y' + c.creator, 300, 600_000); if (!c.version) throw fail(409, 'There is no game to arrange yet.'); const ops = tidyLayout(b.ops);
     await q('update coins set layout=$2, layout_v=$3 where id=$1', id, ops.length ? JSON.stringify(ops) : null, ops.length ? c.version : null); return { saved: ops.length }; },
@@ -94,7 +95,7 @@ const api = {
   'POST /api/coins/:id/live': async (req, id, b) => { const c = await own(req, id); limit('y' + c.creator, 300, 600_000); if (!c.version) throw fail(409, 'There is no game to change yet.'); const live = tidyLive(liveOf(c), b || {}); await q('update coins set live=$2 where id=$1', id, liveEmpty(live) ? null : JSON.stringify(live)); return { live }; },
   'POST /api/coins/:id/item': async (req, id, b) => { const c = await own(req, id); limit('i' + c.creator, 20, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); if (!c.version) throw fail(409, 'Items come after version 1.'); return makeItem(c, clean(b.prompt, 300, 'The item'), typeof b.slug === 'string' ? b.slug.slice(0, 24) : null); },
   'POST /api/coins/:id/music': async (req, id, b) => { const c = await own(req, id); limit('m' + c.creator, 10, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); if (!c.version) throw fail(409, 'Music comes after version 1.'); return makeMusic(c, clean(b.prompt, 300, 'The soundtrack')); },
-  'POST /api/coins/:id/cutscene': async (req, id, b) => { const c = await own(req, id); if (!hasHiggs()) throw fail(503, 'Cutscenes are not switched on yet.'); if (!c.version) throw fail(409, 'The cutscene comes after version 1.'); if (c.balance_usd < SCENE_USD + LIMITS.minBuild) throw fail(402, 'Not enough fuel for a cutscene right now.'); limit('h' + id, 3, 3600_000);
+  'POST /api/coins/:id/cutscene': async (req, id, b) => { const c = await own(req, id); if (!hasVideo()) throw fail(503, 'Cutscenes are not switched on yet.'); if (!c.version) throw fail(409, 'The cutscene comes after version 1.'); if (c.balance_usd < CLIP_USD() + LIMITS.minBuild) throw fail(402, 'Not enough fuel for a cutscene right now.'); limit('h' + id, 3, 3600_000);
     const scene = clean(b.scene, 300, 'The scene'); film(c, scene, true).catch(e => console.error('cutscene', id, e.message)); return { started: true }; },
   'POST /api/requests/:id/vote': async (req, id) => { const w = must(req); limit('v' + w, 60, 60_000); if (!/^\d{1,15}$/.test(id)) throw fail(400, 'No request here.'); const gone = await q('delete from votes where request=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into votes(request,wallet) select id,$2 from requests where id=$1 on conflict do nothing', id, w); return { voted: !gone.length }; },
   'POST /api/coins/:id/play': async (req, id) => { const k = `p${id}${ip(req)}`; if (!hits.has(k)) { limit(k, 1, 600_000); await q('update coins set plays=plays+1 where id=$1', id); } return {}; },
@@ -169,5 +170,5 @@ http.createServer(async (req, res) => {
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
 }).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
-if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
+console.log(`cutscenes: ${viaGrok() ? `Grok video (${VIDEO_MODEL()})` : hasHiggs() ? 'Higgsfield' : 'off'}`); if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
