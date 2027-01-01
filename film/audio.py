@@ -281,4 +281,32 @@ def prop(path):
   m.add(3.2, whoosh(.5, 300, 5000, .7), rev=.3)
   for j in range(5): m.add(4.45 + j * .32, blip(N('E5') * 2 ** (j / 12), .07, .6), pan=.4 * (-1) ** j, rev=.4)
   m.add(6.3, riser(.37, .6), rev=.3); endcard(m, 6.667, 22); m.out(path, .4)
-dict(cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def doge(path):
+  # a slow build: a drone under the dedication, a heartbeat, then drums at 120 so every one-second cut lands on a beat
+  m = Mix(35.0); m.add(0, pad([N('D2'), N('A2')], 3.2, 1.1), rev=.7)
+  for i in range(46): m.add(.2 + i * (1.33 / 46), tick(.5), pan=rng.uniform(-.2, .2), rev=.05)
+  m.add(2.5, impact(.9, 2.4), rev=.6); m.add(2.5, pad([N('D2'), N('A2'), N('D3'), N('F3'), N('A3')], 5.6, 1), rev=.65)
+  for i in range(5): m.add(2.5 + i, thud(.7, 60), rev=.4); m.add(2.72 + i, thud(.4, 60), rev=.4)
+  m.add(3.37, bell(N('A4'), 1.4, .6), rev=.7); m.add(5.5, impact(1.2, 2), rev=.6)
+  for f in ['D4', 'F4', 'A4']: m.add(5.5, bell(N(f), 1.6, .6), rev=.7)
+  m.add(7.3, riser(.7, .7), rev=.3); m.add(8.07, thud(1.4, 64), rev=.45); m.add(8.4, thud(1.4, 86), rev=.45); m.add(9.3, riser(.7, .9), rev=.3)
+  prog = [['D2', 'D2', 'A#1', 'C2'], ['F2', 'F2', 'C2', 'G2'], ['D2', 'A#1', 'F2', 'C2']]; arp = [['D4', 'F4', 'A4', 'D5'], ['F4', 'A4', 'C5', 'F5'], ['D4', 'A4', 'D5', 'F5']]
+  for b in range(32):
+    t = 10.0 + b * .5; sec = 0 if t < 15 else 1 if t < 20 else 2; r = prog[sec][(b // 4) % 4]
+    if b % 10 == 0 or t in (15.0, 20.0): m.add(t, impact(1 if b else 1.3, 1.2), rev=.5)
+    if sec < 2 or b % 2 == 0: m.add(t, kick(1), rev=.03)
+    if b % 2: m.add(t, clap(.8 if sec < 2 else 1), rev=.3)
+    for e in range(4):
+      m.add(t + e * .125, hat(.32 if e % 2 else .5, .03), pan=.3 * (-1) ** e, rev=.05)
+      if sec < 2 or e % 2 == 0: m.add(t + e * .125, bass(N(r) * 2, .11, .75, 1.8), rev=0)
+      m.add(t + e * .125, pluck(N(arp[sec][(e + b) % 4]), .2, .75 if sec else .55), pan=.35 * (-1) ** (e + b), rev=.45)
+    if b % 8 == 0: m.add(t, pad([N(r) * 2, N(r) * 3, N(r) * 4], 4.1, 1), rev=.6)
+    if b % 2 == 0 and t not in (10.0,): m.add(t - .1, whoosh(.14, 800, 9000, .45, True), rev=.25)
+  m.add(25.2, riser(1.5, 1.1), rev=.35); m.add(26.0, pad([N('D2'), N('A2'), N('D3')], 1.2, .9), rev=.6)
+  m.add(26.77, impact(1.5, 2.6), rev=.65)
+  for j, f in enumerate(['D4', 'A4', 'D5', 'F5', 'A5']): m.add(26.8 + j * .07, bell(N(f), 1.8, .8), pan=.3 * (-1) ** j, rev=.7)
+  m.add(28.2, riser(.8, 1), rev=.35); m.add(29.0, impact(1.6, 3), rev=.7); m.add(29.0, pad([N('D2'), N('A2'), N('D3'), N('F#3'), N('A3'), N('D4')], 5.6, 1.3), rev=.7)
+  for k in range(6): t = 29.0 + k * .5; m.add(t, kick(.9), rev=.03); m.add(t, bass(N('D2') * 2, .3, .8, 1.6), rev=0); m.add(t + .25, hat(.5, .05), rev=.1)
+  for j, f in enumerate(['D5', 'F#5', 'A5', 'D6']): m.add(29.8 + j * .18, bell(N(f), 1.2, .7), pan=.3 * (-1) ** j, rev=.7)
+  m.add(32.0, impact(1, 2), rev=.6); m.add(32.5, bell(N('D5'), 1.5, .9), rev=.7); m.add(32.5, bell(N('A5'), 1.6, .6), rev=.7); m.out(path, 1.2)
+dict(doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])

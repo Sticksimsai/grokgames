@@ -1,0 +1,13 @@
+{
+  "key": "doge-mission",
+  "name": "Doge Mission",
+  "ticker": "DOGE1",
+  "prompt": "A shiba astronaut flies to the Moon in three stages: thread the rings of the transfer burn, drop three relay satellites in lunar orbit while dodging debris and drones, then land, walk the surface, switch on six relays and plant the flag. A fan tribute to the DOGE-1 Moon mission idea.",
+  "world": "custom",
+  "worldIdea": "Deep space with Earth behind and the Moon ahead, then the grey lunar surface under a black sky full of stars.",
+  "ride": "runner",
+  "line": "One small step for a shiba",
+  "scene": "A lone ship crosses from the blue Earth to the grey Moon, drops its relays, and a shiba in a flight suit steps out onto the surface to plant a gold flag.",
+  "note": "Version 1: the full three-stage mission. Transfer burn through nine rings, three relay drops in lunar orbit, then a Moon walk that ends with the flag.",
+  "plan": "Next: a boss drone guarding the last relay, a lunar rover to drive, and a harder second mission to the far side."
+}

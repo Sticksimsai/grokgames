@@ -8,6 +8,7 @@ import bs58 from 'bs58';
 import { q, one, dropLead } from './lib/db.js';
 import { composeGame } from './lib/compose.js';
 import { liveOf, liveEmpty, tidyLive } from './lib/live.js';
+import { prepOf, mayPrep, prepToken, trailerOf } from './lib/prep.js';
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
@@ -34,7 +35,7 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
 const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
@@ -69,12 +70,15 @@ const api = {
     const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram'), worldIdea = b.world === 'custom' ? clean(b.worldIdea, 400, 'Your world') : null; if (worldIdea !== null && worldIdea.length < 10) throw fail(400, 'Describe your world in a sentence.');
     const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b.image || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.');
     if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.');
-    const verdict = (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+    const prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
+    const verdict = prep ? 'OK' : (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea, prep ? prep.key : null);
     const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
+  // a prepared game, shown only to a wallet allowed to launch with it
+  'GET /api/prep/:id': async (req, key) => { const w = must(req), p = prepOf(key); if (!p || !mayPrep(w)) throw fail(404, 'No prepared game here.'); const t = prepToken(key, SECRET); return { key: p.key, name: p.name, ticker: p.ticker, prompt: p.prompt, world: p.world, worldIdea: p.worldIdea || '', ride: p.ride, line: p.line || '', image: p.image ? `data:image/jpeg;base64,${p.image}` : null, play: `/prep/${p.key}-${t}`, trailer: p.trailer ? `/prep/${p.key}-${t}.mp4` : null }; },
   'POST /api/launch/:id': async (req, id, b) => {
     const wallet = must(req), c = await one(`update coins set status='sending' where id=$1 and creator=$2 and status='draft' returning *`, id, wallet); if (!c) throw fail(404, 'That launch has already been sent or has expired.');
     let sig; try { sig = await sendLaunch(b.tx, c.tx_message, c.mint_secret); } catch (e) { await q(`update coins set status='dropped' where id=$1`, id); throw fail(400, `The launch didn't go through: ${e.message.slice(0, 160)}`); }
@@ -156,6 +160,7 @@ http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Not allowed.');
     if ((m = /^\/games\/([\w-]+)\.html$/.exec(p)) && sampleCode[m[1]]) return game(res, sampleCode[m[1]], m[1]);
     if ((m = /^\/play\/([0-9a-f]{12})$/.exec(p))) { const b = await one(`select b.code,c.name,c.layout,c.layout_v,c.version,c.live from coins c join builds b on b.coin=c.id and b.version=c.version where c.id=$1 and ${SHOWN}`, m[1]); if (!b) throw fail(404, 'Nothing to play yet.'); const lay = layoutOf(b), live = b.live ? liveOf(b) : null; return game(res, b.code, b.name, lay.length || live ? { ...(lay.length ? { layout: lay } : {}), ...(live ? { live } : {}) } : null); }
+    if ((m = /^\/prep\/([a-z0-9-]{3,40})-([0-9a-f]{24})(\.mp4)?$/.exec(p))) { const pr = prepOf(m[1]); if (!pr || m[2] !== prepToken(m[1], SECRET)) throw fail(404, 'Not found.'); if (!m[3]) return game(res, pr.code, pr.name); const reel = trailerOf(pr); if (!reel) throw fail(404, 'Not found.'); res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': reel.length, 'cache-control': 'private, max-age=60', 'accept-ranges': 'none' }); return res.end(reel); }
     if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
     if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
     if ((m = /^\/poster\/([0-9a-f]{12})-\d+\.jpg$/.exec(p))) return picture(res, (await one('select poster from coins where id=$1', m[1]))?.poster?.split(',')[1]);
