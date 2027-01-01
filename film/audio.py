@@ -206,4 +206,34 @@ def cutdemo(path):
   for i in range(5): t = 5.05 + i * .5; m.add(t, kick(.9), rev=.03); m.add(t, bass(N('D2'), .3, .8, 1.6), rev=0); m.add(t + .25, hat(.6, .04), pan=.3, rev=.05)
   for i, f in enumerate(['D4', 'F4', 'A4', 'D5']): m.add(5.4 + i * .3, bell(N(f), .6, .8), pan=-.3 + i * .2, rev=.6)
   m.add(7.4, riser(.47, .5), rev=.3); endcard(m, 7.87, 27); m.out(path, .4)
-dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def v2(path):
+  # the film's music is the game's own written score: the same step-sequencer pattern the kit plays, at 120 bpm so a bar is 60 frames
+  m = Mix(18.7); st = .125; root = N('A1'); sc = [0, 2, 3, 5, 7, 8, 10]
+  def deg(d, up): return root * 2 ** ((sc[d % 7] + 12 * (d // 7) + up) / 12)
+  kickp, snarep, hatp = 'x...x...x...x.x.', '....x.......x...', 'x.x.x.x.x.x.x.xx'
+  bassp = [0, None, 0, None, 0, None, 3, None, -2, None, -2, None, -3, None, -3, 4]
+  leadp = [7, None, None, 9, None, 7, None, 4, None, None, 4, 5, None, 7, None, None, 9, None, None, 11, None, 9, None, 7, None, None, 4, None, 2, None, 4, None]
+  padp = [0, -2, -4, -3]
+  m.add(.07, glitch(.1, .5), rev=.1); m.add(.17, glitch(.1, .5), pan=.3, rev=.1); m.add(.3, thud(1.3, 70), rev=.45); m.add(.5, thud(1.3, 96), rev=.45); m.add(.75, riser(.25, .5), rev=.3)
+  for i in range(int((16.0 - 1.0) / st)):
+    t = 1.0 + i * st; sec = t; full = sec >= 8.0; solo = sec >= 14.0; k = i % 16
+    if kickp[k] == 'x': m.add(t, kick(.95 if full else .7), rev=.03)
+    if snarep[k] == 'x' and sec >= 2.0: m.add(t, clap(.55), rev=.2)
+    if hatp[k] == 'x' and sec >= 2.0: m.add(t, hat(.4 if k % 4 else .6, .04), pan=.3 * (-1) ** k, rev=.05)
+    b = bassp[k]
+    if b is not None: m.add(t, bass(deg(b, 12), st * 1.6, .75, 1.6), rev=0)
+    l = leadp[i % 32]
+    if l is not None and (sec >= 5.0): m.add(t, pluck(deg(l, 36), .3, 1.5 if solo else 1.0 if full else .6), pan=.25 * (-1) ** i, rev=.45)
+    if i % 8 == 0 and sec >= 2.0: c = padp[(i // 8) % 4]; m.add(t, pad([deg(c, 24), deg(c + 2, 24), deg(c + 4, 24)], st * 8.2, .9 if full else .6), rev=.5)
+  say = 'A crashed probe with a blinking red light'
+  for i in range(len(say)): m.add(2.2 + i * (1.53 / len(say)), tick(.6), pan=rng.uniform(-.2, .2), rev=.04)
+  m.add(3.87, click(), rev=.2); m.add(4.0, impact(.9, 1.2), rev=.5)
+  for j, f in enumerate(['A4', 'C5', 'E5', 'A5']): m.add(4.02 + j * .06, bell(N(f), .7, .8), pan=.3, rev=.6)
+  m.add(5.0, whoosh(.3, 400, 6000, .7), rev=.3); m.add(6.5, thud(.8, 90), rev=.3)
+  for j in range(6): m.add(7.0 + j * .1, blip(N('E5') * (1 + j * .06), .05, .5), pan=.3, rev=.3)
+  for j in range(5): m.add(7.5 + j * .09, blip(N('A5'), .04, .45), pan=-.3, rev=.3)
+  for t in (8.0, 9.0, 10.0): m.add(t - .12, whoosh(.16, 800, 9000, .8, True), rev=.3); m.add(t, impact(.8, .9), rev=.4)
+  m.add(11.3, riser(.7, .8), rev=.3); m.add(12.0, impact(1.3, 1.8), rev=.55)
+  for f in ['A3', 'E4', 'A4', 'C5', 'E5']: m.add(12.0, bell(N(f), 1.3, .7), rev=.6)
+  m.add(13.85, whoosh(.2, 500, 7000, .6), rev=.3); m.add(15.55, riser(.45, .6), rev=.3); endcard(m, 16.0, 34); m.out(path, .45)
+dict(v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
