@@ -22,21 +22,19 @@
   <button id="wallet" class="link">Connect wallet</button>
 </header>
 <main>
-  <section id="pad" class="scene" aria-label="Launch a game">
-    <iframe id="world" title="Live view of the world you picked" src="games/roam.html#mars-rover-auto-demo-bare" sandbox="allow-scripts" tabindex="-1"></iframe>
-    <form id="setup" class="words">
-      <h1>Describe a game.<br>Launch it as a coin.</h1>
-      <label class="sr" for="idea">Your game idea</label>
-      <textarea id="idea" rows="2" maxlength="1500" placeholder="A rover game where the storm is always one minute behind you"></textarea>
-      <fieldset id="worlds"><legend>World</legend></fieldset>
-      <fieldset id="rides"><legend>Player</legend></fieldset>
-      <div class="go"><button class="btn" type="submit">Set up launch</button><button type="button" id="dice" class="link">Give me an idea</button></div>
-    </form>
+  <section id="pad" class="scene" aria-label="Grok Games Studios">
+    <iframe id="world" title="Live 3D scene" src="games/roam.html#mars-rover-auto-demo-bare" sandbox="allow-scripts" tabindex="-1"></iframe>
+    <div class="words">
+      <svg id="mark" viewBox="0 0 60 30" aria-hidden="true"><g transform="translate(3.500 1) skewX(-8)"><path pathLength="1" d="M26 2.700H9.500L4.700 7.500v13L9.500 25.300H23.300V14H14"/><path pathLength="1" d="M54 2.700H37.500l-4.800 4.800v13l4.800 4.800H51.300V18.600"/><path class="bar" pathLength="1" d="M54 14H42"/></g></svg>
+      <h1>You describe the game.<br>Grok builds and runs it.</h1>
+      <p>Grok writes the code, plays the build, fixes what's broken and ships the next version. The coin's trading fees pay for its time.</p>
+      <p id="eg" aria-hidden="true"></p>
+      <div class="go"><a class="btn" href="#launch">Launch a game</a><button type="button" class="link" id="use">Use this idea</button></div>
+    </div>
   </section>
   <div id="view"></div>
 </main>
 <footer><span>Grok Games Studios</span><span id="strip"></span><span>Independent project. Not made by or connected to xAI or SpaceX.</span></footer>
-<dialog id="sheet" aria-labelledby="sheet-h"></dialog>
 <div id="count-down" hidden aria-live="assertive"></div>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

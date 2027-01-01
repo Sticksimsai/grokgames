@@ -30,11 +30,14 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
 const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
 const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
+
+// "@name", "x.com/name" or a full link become one clean address. Anything else is refused.
+const social = (v, kind) => { const s = String(v || '').trim(); if (!s) return null; const m = (kind === 'x' ? /^(?:@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/)?(\w{1,15})\/?$/ : /^(?:@|(?:https?:\/\/)?t\.me\/)?(\+?[\w-]{3,40})\/?$/).exec(s); if (!m) throw fail(400, kind === 'x' ? "That X account doesn't look right. Use @name." : "That Telegram link doesn't look right. Use t.me/name."); return (kind === 'x' ? 'https://x.com/' : 'https://t.me/') + m[1]; };
 
 const api = {
   'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null }),
@@ -59,11 +62,12 @@ const api = {
     const name = clean(b.name, 32, 'Name'), ticker = clean(b.ticker, 10, 'Ticker').toUpperCase(), prompt = clean(b.prompt, 1500, 'Your idea');
     if (!/^[A-Z0-9]{2,10}$/.test(ticker)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
     if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
+    const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram');
     const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b.image || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.');
     if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.');
     const verdict = (await ask([{ role: 'user', content: screen(name, ticker, prompt) }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1]);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram);
     const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
@@ -121,7 +125,7 @@ http.createServer(async (req, res) => {
     if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
     if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
     if ((m = /^\/poster\/([0-9a-f]{12})-\d+\.jpg$/.exec(p))) return picture(res, (await one('select poster from coins where id=$1', m[1]))?.poster?.split(',')[1]);
-    if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/coin/${c.id}`, showName: true }); }
+    if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt,x,telegram from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/coin/${c.id}`, ...(c.x && { twitter: c.x }), ...(c.telegram && { telegram: c.telegram }), showName: true }); }
     if (p === '/vendor/web3.js') return file(req, res, `${ROOT}/node_modules/@solana/web3.js/lib`, 'index.iife.min.js');
     if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });
     if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });

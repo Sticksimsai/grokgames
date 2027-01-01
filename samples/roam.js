@@ -5,7 +5,7 @@ const cfg = { title: 'Free roam', world: w0 || 'mars', ride: r0 || 'rover', keep
 boot(cfg, g => {
   const fly = cfg.ride === 'ship' || cfg.world === 'orbit', make = g.models[cfg.ride] || g.models.rover, o = g.add(make());
   const gy = g.world === 'orbit' ? 0 : g.heightAt(0, 0); o.position.y = gy + (fly ? 9 : 0);
-  const demo = location.hash.includes('demo'); g.chase(o, { dist: cfg.ride === 'runner' ? 6 : 10, height: demo ? 3.4 : 3.6, look: demo ? (innerWidth < innerHeight ? -3.4 : 1.2) : 1.5 });
+  const demo = location.hash.includes('demo'); g.chase(o, { dist: cfg.ride === 'runner' ? 6 : 10, height: demo ? 3.4 : 3.6, look: demo ? (innerWidth < innerHeight ? -1.7 : 1.2) : 1.5 });
   g.drive(o, { kind: fly ? 'fly' : undefined });
   if (g.world === 'orbit') for (let i = 0; i < 46; i++) { const p = g.spot(25, 190), a = g.add(g.models.rock(g.rand(1.5, 6), '#6d6862'), p.x, p.y, p.z); a.userData.r = g.rand(.1, .5); g.tick(dt => { a.rotation.x += dt * a.userData.r; }); }
   let a = 0;
