@@ -55,8 +55,9 @@ function makeHud() {
   .fire{right:24px;width:78px;height:78px} .jump{right:112px;width:58px;height:58px}
   .pad span{position:absolute;inset:0;display:grid;place-items:center;font-size:13px}
   @media(pointer:coarse){.playing .pad{display:block}.hp{bottom:auto;top:64px}}
+  .net{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:13px;padding:5px 12px;border:1.5px solid rgba(255,255,255,.55);background:rgba(0,0,0,.35);white-space:nowrap}
   .bare .hud{display:none}
-  </style><div class="hud"><div class="obj"></div><div class="score"></div><div class="hp" hidden><span>Hull</span><b><i></i></b></div>
+  </style><div class="hud"><div class="obj"></div><div class="net" hidden></div><div class="score"></div><div class="hp" hidden><span>Hull</span><b><i></i></b></div>
   <div class="pad stick"><i></i></div><div class="pad jump"><span>Boost</span></div><div class="pad fire"><span>Fire</span></div><div class="msg"></div></div>`;
   document.body.append(el);
   return el.querySelector('.hud');
@@ -625,7 +626,7 @@ function boot(cfg, setup) {
     win: m => end('win', m), lose: m => end('lose', m), get playing() { return state === 'playing'; },
   };
   const overlay = (h, p, b) => { const m = $('.msg'); m.hidden = false; m.style.display = ''; m.innerHTML = '<h1></h1><p></p><button></button>'; m.children[0].textContent = h; m.children[1].textContent = p; m.children[2].textContent = b; m.onclick = () => { sound.on(); play(); }; };
-  function end(kind, m) { if (state !== 'playing') return; state = 'over'; sound.motor(0); sound.play(kind); hud.classList.remove('playing'); say('over', { result: kind, score }); overlay(kind === 'win' ? 'You made it' : 'Game over', `${m || ''} ${score ? `Score ${Math.round(score)}.` : ''}`.trim(), 'Go again'); }
+  function end(kind, m) { if (state !== 'playing' || roam) return; state = 'over'; sound.motor(0); sound.play(kind); hud.classList.remove('playing'); say('over', { result: kind, score }); overlay(kind === 'win' ? 'You made it' : 'Game over', `${m || ''} ${score ? `Score ${Math.round(score)}.` : ''}`.trim(), 'Go again'); }
   function reset() { ticks = []; shots = []; bits = []; scene.remove(owned); owned.clear(); scene.add(owned); score = 0; hp = 100; chase = null; $('.score').textContent = ''; $('.obj').textContent = ''; $('.hp').hidden = true; $('.hp i').style.width = '100%'; lights = 0; live = []; if (worldKey !== keyOf(cfg.world || 'mars') && !cfg.keepWorld) setWorld(cfg.world || 'mars'); level = 0; setup(g); if (saved.length || editing || LEVELS.length) applyLayout(); startAt = chase ? { p: chase.o.position.clone(), r: chase.o.rotation.y } : null; }
   function play() { reset(); state = 'playing'; hud.classList.add('playing'); $('.msg').style.display = 'none'; say('start'); window.focus(); sound.music(LIVE.music || null); if (LEVELS.length > 1) announce(`Level 1${LEVELS[0]?.name ? ': ' + String(LEVELS[0].name).slice(0, 30) : ''}`); }
   addEventListener('keydown', e => { if (e.code === 'KeyV' && state === 'playing' && !editing) { cam.view = VIEWS[(VIEWS.indexOf(cam.view) + 1) % 3]; announce({ third: 'Third person', first: 'First person', top: 'Top down' }[cam.view]); } });
@@ -635,6 +636,19 @@ function boot(cfg, setup) {
   reset(); if (editing) { hud.style.display = 'none'; if (chase) ed.target.copy(chase.o.position); told(); } else if (auto) play(); else overlay(cfg.title || 'Ready', cfg.hint || 'WASD or arrows to move. Space to boost. F or click to fire.', 'Play');
   let last = performance.now(), visible = true, frames = 0; const at = new THREE.Vector3(), eye = new THREE.Vector3();
   addEventListener('message', e => { const d = e.data || {}; if (d.ggs === 'pause') visible = !d.value; if (d.ggs === 'shot') say('shot', { data: renderer.domElement.toDataURL('image/jpeg', .82) }); if (d.ggs === 'set' && cfg.onSet) cfg.onSet(d, g, play); if (d.ggs === 'live') { if (d.camera && typeof d.camera === 'object') Object.assign(cam, d.camera); if ('music' in d) { LIVE.music = d.music; if (state === 'playing') sound.music(d.music); } } });
+  // ---- lobbies: the other players of this game, shown where they are. The page around the game passes their positions in; nothing else comes with them. ----
+  const roam = q.includes('roam'), NETKINDS = ['rover', 'car', 'pickup', 'kart', 'buggy', 'ship', 'sub', 'runner', 'hero', 'drone'], net = { on: false, you: null, peers: new Map(), t: 0, n: 0 }, ghosts = new THREE.Group(); scene.add(ghosts);
+  const nameTag = s => { const c = document.createElement('canvas'); c.width = 384; c.height = 80; const x = c.getContext('2d'); x.font = '600 38px Barlow,Arial,sans-serif'; const w = Math.min(360, x.measureText(s).width + 36); x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(192 - w / 2, 10, w, 60); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s, 192, 41, 340); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); m.scale.set(3.6, .75, 1); return m; };
+  const pill = () => { const el = hud.querySelector('.net'), others = Math.max(0, net.n - 1); el.hidden = !net.on || (!others && !roam); el.textContent = [roam ? 'Free roam' : '', others ? `${others} other${others > 1 ? 's' : ''} here` : ''].filter(Boolean).join(', '); };
+  addEventListener('message', e => { const d = e.data; if (!d || e.source !== parent) return;
+    if (d.ggs === 'net') { net.on = true; net.you = typeof d.you === 'string' ? d.you : null; pill(); }
+    if (d.ggs === 'peers' && Array.isArray(d.peers)) { net.on = true; if (typeof d.you === 'string') net.you = d.you; net.n = d.n | 0; const seen = new Set();
+      for (const p of d.peers.slice(0, 16)) { if (!Array.isArray(p) || p[0] === net.you) continue; const id = String(p[0]).slice(0, 12), kind = NETKINDS.includes(p[6]) ? p[6] : 'runner', at = [num(p[2], 0, -5000, 5000), num(p[3], 0, -5000, 5000), num(p[4], 0, -5000, 5000)]; seen.add(id); let gh = net.peers.get(id);
+        if (!gh || gh.kind !== kind) { if (gh) ghosts.remove(gh.o); const o = models[kind](), tag = nameTag(String(p[1] || 'Player').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 14) || 'Player'); tag.position.y = o.userData.limbs ? 2.9 : 3.6; o.add(tag); o.position.set(...at); ghosts.add(o); gh = { o, kind, to: new THREE.Vector3(...at), r: 0, was: new THREE.Vector3(...at), v: 0 }; net.peers.set(id, gh); }
+        gh.to.set(...at); gh.r = num(p[5], 0, -100, 100); }
+      for (const [id, gh] of net.peers) if (!seen.has(id)) { ghosts.remove(gh.o); net.peers.delete(id); } pill(); } });
+  const netTick = (dt, t) => { if (!net.on) return; net.t += dt; const o = chase?.o; if (net.t > .1 && o) { net.t = 0; say('mp', { p: [r3(o.position.x), r3(o.position.y), r3(o.position.z)], r: r3(o.rotation.y), m: o.userData.model || 'runner' }); }
+    for (const gh of net.peers.values()) { const k = 1 - Math.exp(-dt * 10); gh.was.copy(gh.o.position); gh.o.position.lerp(gh.to, k); gh.o.rotation.y += Math.atan2(Math.sin(gh.r - gh.o.rotation.y), Math.cos(gh.r - gh.o.rotation.y)) * k; gh.v += (gh.o.position.distanceTo(gh.was) / Math.max(dt, .001) - gh.v) * Math.min(1, dt * 6); const sp = clamp(gh.v / 9, 0, 1); gh.o.userData.limbs?.forEach((l, i) => { l.rotation.x = Math.sin(t * 11 + (i === 0 || i === 3 ? 0 : Math.PI)) * sp * .85; }); gh.o.userData.wheels?.forEach(w => w.rotateY(-gh.v * dt * 2)); } };
   const film = q.includes('film'); if (film) addEventListener('message', e => { if (e.data?.ggs === 'step') { for (let i = 0; i < (e.data.n || 1); i++) frame(0, 1 / 30); say('stepped'); } });
   if (!film) renderer.setAnimationLoop(now => frame(now));
   function frame(now, fixed) {
@@ -656,7 +670,7 @@ function boot(cfg, setup) {
       const dv = chase.o.userData.drive, kick = dv && state === 'playing' ? clamp((Math.abs(dv.v) / dv.max - .75) / .85, 0, 1) : 0; grade.uniforms.uK.value += (kick - grade.uniforms.uK.value) * Math.min(1, dt * 4); const fov = (num(cam.fov, 0, 40, 100) || baseFov) + grade.uniforms.uK.value * 13; if (Math.abs(fov - camera.fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     } else at.copy(camera.position);
     if (editing) { const pan = 26 * dt * ed.dist / 46; ed.target.x += (Math.cos(ed.yaw) * input.x - Math.sin(ed.yaw) * input.y) * pan; ed.target.z += (-Math.sin(ed.yaw) * input.x - Math.cos(ed.yaw) * input.y) * pan; if (world.name !== 'orbit') ed.target.y = world.heightAt(ed.target.x, ed.target.z); const ch = Math.cos(ed.pitch) * ed.dist; camera.position.set(ed.target.x + Math.sin(ed.yaw) * ch, ed.target.y + Math.sin(ed.pitch) * ed.dist, ed.target.z + Math.cos(ed.yaw) * ch); camera.lookAt(ed.target); at.copy(ed.target); const o = ed.sel; halo.visible = !!o; if (o) { const bb = new THREE.Box3().setFromObject(o), r = Math.max(1.2, Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * .62); halo.position.set(o.position.x, Math.max(bb.min.y, world.name === 'orbit' ? bb.min.y : world.heightAt(o.position.x, o.position.z)) + .15, o.position.z); halo.scale.setScalar(r * (1 + .04 * Math.sin(t * 5))); } }
-    world.tick(t, dt, at, camera.position); comp.render(); input._flush(); if (++frames === 3) say('ready');
+    netTick(dt, t); world.tick(t, dt, at, camera.position); comp.render(); input._flush(); if (++frames === 3) say('ready');
     if (!fixed && frames > 40) { slow = slow * .96 + dt * .04; if (frames % 90 === 0 && slow > .03) { if (ao && ao.enabled) ao.enabled = false; else if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(Math.max(1, renderer.getPixelRatio() - .25)); fw = 0; } slow = .016; } }
   }
 }

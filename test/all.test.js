@@ -117,3 +117,21 @@ test('studio before launch: the fuel payment creates no coin, the later launch a
   assert.deepEqual(a.hands, [{ kind: 'PLACE', n: 5, thing: 'rocks' }, { kind: 'PLACE', n: 12, thing: 'lava geyser' }, { kind: 'PLACE', n: 1, thing: 'tree' }, { kind: 'SELECTED', do: 'remove' }, { kind: 'LEVEL', do: 'new' }, { kind: 'SHOW', do: 'play' }]); assert.equal(a.reply, 'On it.');
   assert.equal(readChat('PLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock\nPLACE: 2 rock').hands.length, 4); assert.equal(readChat('PLACE: 3 gem').reply, 'Done.');
 });
+
+test('lobbies: players of one game see each other, and only positions pass', async () => {
+  const http = await import('node:http'), { WebSocket } = await import('ws'), mp = await import('../lib/mp.js');
+  assert.equal(mp.cleanState({ p: [1, 2, 'x'], r: 1 }).p[2], 0); assert.equal(mp.cleanState({ p: [1e9, 0, 0], r: 0, m: 'tank<script>' }).p[0], 5000); assert.equal(mp.cleanState({ p: [1, 2, 3], m: 'tank' }).m, 'runner'); assert.equal(mp.cleanState({ p: [1, 2] }), null);
+  assert.equal(mp.cleanName('<b>Sam</b> 🚀 the long named one'), 'bSamb  the lon'); assert.equal(mp.cleanRoom('../x'), null); assert.equal(mp.cleanRoom('ab12cd'), 'ab12cd');
+  const server = http.createServer((q, s) => s.end()); mp.attachLobbies(server, { exists: async id => id === 'aaaaaaaaaaaa', origins: ['https://site.test'] }); await new Promise(r => server.listen(0, r)); const at = `ws://localhost:${server.address().port}/mp/`;
+  const open = (path, origin) => new Promise(done => { const ws = new WebSocket(at + path, origin ? { origin } : {}), got = []; ws.on('message', d => got.push(JSON.parse(String(d)))); ws.on('open', () => done({ ws, got })); ws.on('error', () => done(null)); ws.on('unexpected-response', () => done(null)); });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  assert.equal(await open('bbbbbbbbbbbb'), null, 'no lobby for a game that is not there'); assert.equal(await open('aaaaaaaaaaaa', 'https://evil.test'), null, 'other sites are refused');
+  const a = await open('aaaaaaaaaaaa?name=Ann', 'https://site.test'), b = await open('aaaaaaaaaaaa', 'null'); await wait(60);
+  assert.equal(a.got[0].t, 'hi'); assert.equal(a.got[0].room, b.got[0].room, 'the second player joins the first one\'s public lobby'); assert.equal(a.got[0].name, 'Ann');
+  a.ws.send(JSON.stringify({ p: [1.234, 2, 3], r: .5, m: 'kart', say: 'hello', html: '<img>' })); a.ws.send('not json'); a.ws.send(JSON.stringify({ p: 'x' })); await wait(260);
+  const snap = b.got.filter(m => m.t === 's').at(-1); assert.equal(snap.n, 2); assert.deepEqual(snap.peers, [[a.got[0].you, 'Ann', 1.23, 2, 3, .5, 'kart']], 'only id, name, position, heading and model are passed on');
+  const c = await open('aaaaaaaaaaaa?new=1', 'https://site.test'); await wait(60); assert.notEqual(c.got[0].room, a.got[0].room); assert.equal(c.got[0].open, false);
+  const d = await open(`aaaaaaaaaaaa?room=${c.got[0].room}`, 'https://site.test'); await wait(160); assert.equal(d.got[0].room, c.got[0].room, 'an invite link lands in the private lobby'); assert.equal(d.got.filter(m => m.t === 's').at(-1).n, 2);
+  assert.deepEqual(mp.lobbiesOf('aaaaaaaaaaaa'), { online: 4, lobbies: [{ room: a.got[0].room, players: 2, max: mp.ROOM_MAX }] }, 'private lobbies are not listed');
+  for (const x of [a, b, c, d]) x.ws.close(); await wait(120); assert.equal(mp.onlineNow(), 0); assert.equal(mp.lobbiesOf('aaaaaaaaaaaa').online, 0); server.close(); server.closeAllConnections?.();
+});

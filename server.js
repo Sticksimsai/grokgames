@@ -17,6 +17,7 @@ import { screen, styleCheck } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
 import { hasHiggs, checkKey } from './lib/higgs.js';
 import { cardFor, warmCards } from './lib/card.js';
+import { attachLobbies, lobbiesOf, onlineNow } from './lib/mp.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
 import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
@@ -124,6 +125,8 @@ const api = {
     let sig; try { sig = await sendLaunch(b.tx, c.tx_message, c.mint_secret); } catch (e) { throw fail(400, `The launch didn't go through: ${e.message.slice(0, 160)}`); }
     goLive(id, sig); return { id, sig };
   },
+  // who is playing this game together right now
+  'GET /api/coins/:id/lobbies': async (req, id) => lobbiesOf(id),
   'POST /api/coins/:id/like': async (req, id) => { const w = must(req); limit('k' + w, 60, 60_000); const gone = await q('delete from likes where coin=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into likes(coin,wallet) select id,$2 from coins where id=$1 on conflict do nothing', id, w); return { liked: !gone.length }; },
   'POST /api/coins/:id/requests': async (req, id, b) => {
     const w = must(req); limit('r' + w, 5, 600_000); const body = clean(b.body, 280, 'Your request'), c = await one(`select id, creator from coins c where id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.');
@@ -187,7 +190,8 @@ const ORIGINS = [...new Set([SITE, process.env.RENDER_EXTERNAL_URL, `http://loca
 // games may fetch the site's own hosted art under /assets and nothing else
 const ART = ORIGINS.split(' ').map(o => `${o}/assets/`).join(' ');
 const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' ${ORIGINS}; style-src 'unsafe-inline'; font-src data:; img-src data: blob: ${ART}; media-src data: blob:; connect-src blob: ${ART}; form-action 'none'; base-uri 'none'`;
-const SITE_CSP = `default-src 'self'; media-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
+const WSS = ORIGINS.split(' ').map(o => o.replace(/^http/, 'ws')).join(' ');
+const SITE_CSP = `default-src 'self'; media-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self' ${WSS}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 const game = (res, code, title, extra = null) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title, '/vendor/three/', extra)); };
 const layoutOf = c => { try { return c.layout && c.layout_v === c.version ? JSON.parse(c.layout) : []; } catch { return []; } };
 const page = readFileSync(`${ROOT}/public/index.html`, 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8"><base href="/">').replaceAll('content="share.jpg"', `content="${SITE}/share.jpg"`);
@@ -202,11 +206,12 @@ async function coinPage(id) {
   return [tag('<title>Grok Games Studios</title>', `<title>${title} on Grok Games Studios</title>`), tag(/<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${title}">`), tag(/<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${desc}">`), tag(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${img}">`), tag(/<meta name="twitter:image"[^>]*>/, `<meta name="twitter:image" content="${img}"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}">`),
     tag('<meta name="twitter:card" content="summary_large_image">', c.version ? `<meta name="twitter:card" content="player"><meta name="twitter:player" content="${SITE}/embed/${c.id}"><meta name="twitter:player:width" content="480"><meta name="twitter:player:height" content="480">` : '<meta name="twitter:card" content="summary_large_image">')].reduce((h, f) => f(h), page);
 }
-const EMBED_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://x.com https://*.x.com https://twitter.com https://*.twitter.com" + (/^[\w:/.* -]{1,300}$/.test(process.env.EMBED_ANCESTORS || '') ? ' ' + process.env.EMBED_ANCESTORS : '');
+const EMBED_CSP = `default-src 'none'; script-src 'unsafe-inline' ${ORIGINS.split(' ').map(o => o + '/mp.js').join(' ')}; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self' ${WSS};` + " base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://x.com https://*.x.com https://twitter.com https://*.twitter.com" + (/^[\w:/.* -]{1,300}$/.test(process.env.EMBED_ANCESTORS || '') ? ' ' + process.env.EMBED_ANCESTORS : '');
 const embedPage = c => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/coin/${c.id}"><title>${attr(c.name)}</title>
-<style>html,body{margin:0;height:100%;background:#000;color:#fff;font:600 15px/1.3 system-ui,"Segoe UI",Arial,sans-serif;overflow:hidden}#s{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:16px;margin:0;border:0;width:100%;color:#fff;font:inherit;cursor:pointer;background:#000 center/cover no-repeat}#s::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.72))}#s>*{position:relative}h1{margin:0;font-size:clamp(20px,7vw,34px);line-height:1.05;text-transform:uppercase}.b{border:2px solid #fff;padding:12px 30px;font-size:13px;letter-spacing:.09em;text-transform:uppercase}#s:hover .b,#s:focus-visible .b{background:#fff;color:#000}small{font-weight:500;opacity:.85}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}a{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:2;color:#fff;font-size:11px;font-weight:500;opacity:.8;text-decoration:none;text-shadow:0 1px 4px #000}</style></head><body>
+<style>html,body{margin:0;height:100%;background:#000;color:#fff;font:600 15px/1.3 system-ui,"Segoe UI",Arial,sans-serif;overflow:hidden}#s{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:16px;margin:0;border:0;width:100%;color:#fff;font:inherit;cursor:pointer;background:#000 center/cover no-repeat}#s::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.72))}#s>*{position:relative}h1{margin:0;font-size:clamp(20px,7vw,34px);line-height:1.05;text-transform:uppercase}.b{border:2px solid #fff;padding:12px 30px;font-size:13px;letter-spacing:.09em;text-transform:uppercase}#s:hover .b,#s:focus-visible .b{background:#fff;color:#000}small{font-weight:500;opacity:.85}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}#n{position:fixed;left:8px;bottom:5px;z-index:2;font-size:11px;font-weight:500;opacity:.85;text-shadow:0 1px 4px #000}a{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:2;color:#fff;font-size:11px;font-weight:500;opacity:.8;text-decoration:none;text-shadow:0 1px 4px #000}</style></head><body>
 <button id="s" style="background-image:url(${attr(shotOf(c))})"><small>$${attr(c.ticker)}, version ${c.version}, built by Grok</small><h1>${attr(c.name)}</h1><span class="b">Play</span></button><a href="${SITE}/coin/${c.id}" target="_blank" rel="noopener">grokgames.studio</a>
-<script>const s=document.getElementById('s');s.onclick=()=>{const f=document.createElement('iframe');f.title=s.querySelector('h1').textContent;f.setAttribute('sandbox','allow-scripts allow-pointer-lock');f.allow='autoplay; fullscreen';f.src='/play/${c.id}?from=x#auto';document.body.insertBefore(f,s);s.remove()};if(/[?&]autoplay=1/.test(location.search))s.click();</script></body></html>`;
+<span id="n"></span><script src="/mp.js"></script>
+<script>const s=document.getElementById('s');s.onclick=()=>{const f=document.createElement('iframe');f.title=s.querySelector('h1').textContent;f.setAttribute('sandbox','allow-scripts allow-pointer-lock');f.allow='autoplay; fullscreen';f.src='/play/${c.id}?from=x#auto';document.body.insertBefore(f,s);s.remove();try{GGMP.attach(f,'${c.id}',{onState:t=>{document.getElementById('n').textContent=t.n>1?t.n+' playing together':''}})}catch(e){}};if(/[?&]autoplay=1/.test(location.search))s.click();</script></body></html>`;
 const picture = (res, b64) => { if (!b64) throw fail(404, 'No picture.'); res.writeHead(200, { 'content-type': MIME.jpg, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }); res.end(Buffer.from(b64, 'base64')); };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 function file(req, res, root, rel, headers = {}) {
@@ -217,11 +222,11 @@ function file(req, res, root, rel, headers = {}) {
 }
 async function readBody(req) { let s = '', n = 0; for await (const c of req) { if ((n += c.length) > 1_400_000) throw fail(413, 'That is too big.'); s += c; } try { const b = JSON.parse(s || '{}'); return b && typeof b === 'object' ? b : {}; } catch { throw fail(400, 'Bad request.'); } }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url.replace(/^\/+/, '/'), SITE), p = decodeURIComponent(url.pathname); let m;
     // pages on the old Render address move to the official domain. Files and coin metadata stay reachable on both.
-    if (OLD_HOST && req.headers.host === OLD_HOST && req.method === 'GET' && /^\/(launch|feed|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(301, { location: SITE + url.pathname + url.search }); return res.end(); }
+    if (OLD_HOST && req.headers.host === OLD_HOST && req.method === 'GET' && /^\/(launch|feed|games|studio|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(301, { location: SITE + url.pathname + url.search }); return res.end(); }
     if (p === '/healthz') return json(res, 200, { ok: true });
     if ((m = /^\/api\/coins\/([0-9a-f]{12})\/stream$/.exec(p))) {
       limit('e' + ip(req), 60, 60_000); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); res.write(':ok\n\n');
@@ -248,9 +253,9 @@ http.createServer(async (req, res) => {
     if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });
     if (p === '/index.html') { res.writeHead(301, { location: '/' }); return res.end(); }
     if (/^\/video\//.test(p)) return file(req, res, `${ROOT}/public`, p, { 'cache-control': 'public, max-age=86400' });
-    if (/^\/(launch|feed|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end((m = /^\/coin\/([0-9a-f]{12})$/.exec(p)) ? await coinPage(m[1]) : page); }
+    if (/^\/(launch|feed|games|studio|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end((m = /^\/coin\/([0-9a-f]{12})$/.exec(p)) ? await coinPage(m[1]) : page); }
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
-}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); setTimeout(() => warmCards().catch(e => console.error('cards', e.message)), 20_000).unref(); });
+}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); attachLobbies(server, { exists: id => one(`select 1 from coins c where c.id=$1 and c.version>0 and ${SHOWN}`, id).then(Boolean), origins: ORIGINS.split(' ') }); setTimeout(() => warmCards().catch(e => console.error('cards', e.message)), 20_000).unref(); });
 console.log(`cutscenes: ${viaGrok() ? `Grok video (${VIDEO_MODEL()})` : hasHiggs() ? 'Higgsfield' : 'off'}`); if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
