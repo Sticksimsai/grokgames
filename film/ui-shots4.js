@@ -1,0 +1,15 @@
+// Local only: interface shots for the "Studio first" launch film. Needs the local stand-in site from /tmp/e2e running.
+import puppeteer from 'puppeteer-core'; import { readFileSync, writeFileSync } from 'node:fs';
+const { id, sess, port } = JSON.parse(readFileSync('/tmp/e2e/state.json', 'utf8')), wait = ms => new Promise(r => setTimeout(r, ms)), out = '/tmp/p/f/ui', base = `http://localhost:${port}`, geo = {};
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+const p = await b.newPage(); await p.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 2 });
+await p.evaluateOnNewDocument(s => { try { localStorage.setItem('hf-session', JSON.stringify(s)); localStorage.setItem('gg-draft', JSON.stringify({ name: 'Dune Drift', ticker: 'DRIFT', prompt: 'Drift a rover between crystal gates before the storm closes the canyon.' })); } catch {}
+  window.SpeechRecognition = class { start() { if (window.__heard) return; window.__heard = 1; setTimeout(() => this.onresult?.({ results: [[{ transcript: 'make a lava geyser, put three down and scatter five rocks' }]] }), 400); const t = setInterval(() => { if (window.__go) { clearInterval(t); this.onend?.(); } }, 100); } abort() {} stop() {} }; }, sess);
+const rect = s => p.evaluate(s => { const q = document.querySelector(s).getBoundingClientRect(); return [q.x, q.y, q.width, q.height].map(v => Math.round(v * 2)); }, s), shot = n => p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 92 });
+await p.goto(`${base}/launch`); await wait(4000); await p.evaluate(() => { document.querySelector('aside.card').scrollIntoView({ block: 'center' }); }); await wait(800); geo.fire = await rect('#fire-studio'); geo.now = await rect('#fire'); await shot(40);
+await p.goto(`${base}/studio/${id}`); await wait(9000); geo.mic = await rect('#st-mic'); geo.go = await rect('#st-go'); geo.view = await rect('#st-view'); await shot(41);
+await p.click('#st-mic'); await wait(2500); await shot(42);
+await p.evaluate(() => { window.__go = 1; }); for (let i = 0; i < 60; i++) { await wait(1000); if (await p.evaluate(() => document.querySelectorAll('.st-note').length >= 3 && document.querySelector('#st-state').textContent === 'Live')) break; }
+await p.click('#st-mic'); await wait(1500); await p.evaluate(() => { const c = document.querySelector('#st-cap'); c.textContent = 'Made a lava geyser, put three of them down and scattered five rocks around them.'; c.hidden = false; const ch = document.querySelector('#st-chat'); ch.scrollTop = ch.scrollHeight; }); await wait(500); await shot(43);
+await p.evaluate(() => { document.querySelector('#st-cap').hidden = true; }); await p.click('#st-go'); await wait(600); await p.evaluate(() => scrollTo(0, 0)); await wait(500); geo.launch = await rect('#go-fire'); geo.pane = await rect('#st-launch'); await shot(44);
+writeFileSync('/tmp/e2e/geo.json', JSON.stringify(geo)); console.log(JSON.stringify(geo)); await b.close();

@@ -338,4 +338,36 @@ def model(path):
   m.add(4.9, riser(.43, .7), rev=.3); m.add(5.33, impact(1.4, 2), rev=.6); m.add(5.33, click(), rev=.2)
   for j, f in enumerate(['E4', 'G#4', 'B4', 'E5']): m.add(5.36 + j * .06, bell(N(f), 1.2, .8), pan=.3 * (-1) ** j, rev=.65)
   endcard(m, 6.667, 37); m.out(path, .4)
-dict(model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def sfirst(path):
+  # the first launch film's palette, moved to E minor and cut to this film's own edit points (frames / 30)
+  B = .5; m = Mix(21.15); f = lambda n: n / 30
+  m.add(.07, thud(1, 70), rev=.4); m.add(.57, thud(1, 95), rev=.4); m.add(f(49), whoosh(.45, 300, 7000), rev=.3)
+  m.add(2, pad([N('E2'), N('B2'), N('E3')], 3, .8), rev=.5); m.add(f(86), riser(.95, .5), rev=.3); m.add(f(116), click(), rev=.2); m.add(f(118), whoosh(.42, 500, 9000, .9, True), rev=.3); m.add(5, impact(.8), rev=.4)
+  for k in range(4):  # Grok builds it
+    t = 5 + k * B; m.add(t, kick(.9), rev=.03)
+    for e in range(2): m.add(t + e * .25, bass(N('E1') * 2, .22, .8), rev=0); m.add(t + .125 + e * .25, hat(.7), pan=.3, rev=.05)
+  for i in range(90): m.add(5 + i * .021, tick(.35), pan=-.5, rev=.02)
+  for i in range(6): m.add(5.6 + i * .2, blip(N(['E4', 'G4', 'A4', 'B4', 'D5', 'E5'][i]), .12), pan=.4, rev=.4)
+  m.add(6.5, riser(.5, .6), rev=.3); m.add(7, impact(1), rev=.5)
+  roots = ['E1', 'G1', 'A1', 'C2', 'B1']; chords = [['E4', 'G4', 'B4'], ['G3', 'B3', 'D4'], ['A3', 'C4', 'E4'], ['C4', 'E4', 'G4'], ['B3', 'D4', 'F#4']]
+  for k in range(9):  # talking to the agent: the full beat
+    t = 7 + k * B; w = min(4, k // 2); m.add(t, kick(1), rev=.03)
+    if k % 2: m.add(t, clap(.9), rev=.25)
+    for e in range(4): m.add(t + e * .125, hat(.5 + .4 * (e % 2), .04 + .05 * (e == 2)), pan=.35 if e % 2 else -.2, rev=.05); m.add(t + e * .125, pluck(N(chords[w][(e + k) % 3]) * (2 if e == 3 else 1), .2, .9), pan=-.4 + .27 * e, rev=.35)
+    for e in range(2): m.add(t + e * .25, bass(N(roots[w]) * 2, .23, .9, 1.4), rev=0)
+  m.add(f(238), click(), rev=.2); m.add(f(238), blip(N('B5'), .25, .7), rev=.6)
+  for i in range(30): m.add(f(246) + i * .03, tick(.8), pan=rng.uniform(-.3, .3), rev=.08)   # the sentence being heard
+  m.add(f(296), whoosh(.3, 2000, 12000, .7, True), rev=.4); m.add(f(300), impact(.9, 1.2), rev=.5)
+  for i, fr in enumerate(['E5', 'G5', 'B5']): m.add(f(302) + i * .09, bell(N(fr), .6, .8), pan=.3 * (-1) ** i, rev=.6)  # things land
+  for i, hz in enumerate([60, 52, 44]): m.add(11.5 + i * B, impact(.9 + .15 * i, 1.2 + .5 * i), rev=.5); m.add(11.5 + i * B, thud(.9, hz + 30), rev=.3)
+  m.add(f(394), whoosh(.38, 300, 9000, .7, True), rev=.3)
+  for k in range(5):  # the launch panel
+    t = 13.5 + k * B; m.add(t, kick(.8), rev=.03)
+    for e in range(4): m.add(t + e * .125, bass(N('E1') * 2, .11, .7), rev=0); m.add(t + e * .125, pluck(N(['E4', 'B4', 'E5', 'G5'][e]), .16, .6 + .08 * k), pan=.3 * (-1) ** e, rev=.3)
+  m.add(f(427), riser(1, .5), rev=.3); m.add(f(457), click(), rev=.2); m.add(f(457), impact(1.1, 1.4), rev=.5); m.add(16, whoosh(.5, 200, 7000, .9, True), rev=.4)
+  m.add(16.5, impact(1.1, 2), rev=.6); m.add(16.5, pad([N('E3'), N('G3'), N('B3'), N('F#4')], 1.2, 1.2), rev=.6)
+  m.add(f(518), thud(1, 60), rev=.5); m.add(f(518), pad([N('E2'), N('B2'), N('E3'), N('G3'), N('F#4')], 3.6, 1.1), rev=.6)
+  for i in range(34): m.add(f(518) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
+  m.add(f(518) + 2.1, blip(N('E5'), .25, .8), rev=.6); m.add(f(518) + 2.1, blip(N('B5'), .3, .5), rev=.6)
+  m.out(path, .45)
+dict(sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
