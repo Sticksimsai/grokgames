@@ -1,14 +1,14 @@
 import http from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import { q, one, dropLead } from './lib/db.js';
 import { composeGame } from './lib/compose.js';
 import { liveOf, liveEmpty, tidyLive } from './lib/live.js';
-import { prepOf, mayPrep, prepToken, trailerOf } from './lib/prep.js';
+import { prepOf, prepList, prepWallets, mayPrep, prepToken, trailerOf } from './lib/prep.js';
 import { tidyMusic } from './lib/live.js';
 // a prepared game can bring its own soundtrack; it goes into the coin's live layer at launch, checked like any other
 const prepLive = p => { const music = p?.live?.music ? tidyMusic(p.live.music) : null; return music ? JSON.stringify({ items: {}, music, camera: { view: 'third', zoom: 1 }, levels: [] }) : null; };
@@ -38,9 +38,9 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.hidden,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
-const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
+const shape = c => ({ ...c, mint: c.hidden ? null : c.mint, launch_sig: c.hidden ? null : c.launch_sig, prelaunch: !!c.hidden, hidden: undefined, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
 const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
 
@@ -50,9 +50,9 @@ const social = (v, kind) => { const s = String(v || '').trim(); if (!s) return n
 const api = {
   'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? 'Our old X account was suspended. This is our new X: @GGame_Studio. Follow us there for updates.').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
   'GET /api/feed': async () => {
-    const coins = (await q(`select ${COLS} from coins c where ${SHOWN} order by c.created desc limit 60`)).map(shape);
-    const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
-    const stats = await one(`select (select count(*)::int from coins c where ${SHOWN}) coins, (select count(*)::int from builds) builds, (select coalesce(sum(spent_usd),0) from coins) spent, (select count(*)::int from coins where status='building') building`);
+    const coins = (await q(`select ${COLS} from coins c where ${SHOWN} and not c.hidden order by c.created desc limit 60`)).map(shape);
+    const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and not c.hidden and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
+    const stats = await one(`select (select count(*)::int from coins c where ${SHOWN} and not c.hidden) coins, (select count(*)::int from builds) builds, (select coalesce(sum(spent_usd),0) from coins) spent, (select count(*)::int from coins where status='building') building`);
     return { coins, posts, samples: SAMPLES, stats };
   },
   'GET /api/coins/:id': async (req, id) => {
@@ -107,6 +107,16 @@ const api = {
   'POST /api/requests/:id/vote': async (req, id) => { const w = must(req); limit('v' + w, 60, 60_000); if (!/^\d{1,15}$/.test(id)) throw fail(400, 'No request here.'); const gone = await q('delete from votes where request=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into votes(request,wallet) select id,$2 from requests where id=$1 on conflict do nothing', id, w); return { voted: !gone.length }; },
   'POST /api/coins/:id/play': async (req, id) => { const k = `p${id}${ip(req)}`; if (!hits.has(k)) { limit(k, 1, 600_000); await q('update coins set plays=plays+1 where id=$1', id); } return {}; },
 };
+// A prepared game can name a coin address that its launcher will create on Pump.fun themselves. The coin page, game and agent are set up ahead of time;
+// the page stays unlisted and keeps the address to itself until the coin exists on chain.
+async function adoptPrepared() {
+  for (const p of prepList()) { const mint = p.adopt?.mint; if (!mint) continue;
+    if (!validKey(mint)) { console.error('adopt: bad address for', p.key); continue; }
+    if (await one('select 1 from coins where mint=$1', mint)) continue; if (!process.env.WALLET_SECRET || !p.image) { console.error('adopt: not ready for', p.key); continue; }
+    const id = createHash('sha256').update(`adopt:${mint}`).digest('hex').slice(0, 12), agent = newWallet(), creator = p.adopt.creator || prepWallets()[0];
+    await q(`insert into coins(id,mint,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,status,world_idea,prep,live,hidden,launch_sig) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'queued',$12,$13,$14,true,'adopted') on conflict do nothing`, id, mint, p.name, p.ticker, p.prompt, p.world, p.ride, creator, agent.address, agent.secret, p.image, p.worldIdea || null, p.key, prepLive(p));
+    console.log(`adopted ${p.key} as /coin/${id}`); }
+}
 async function own(req, id) { const w = must(req), c = await one(`select c.* from coins c where c.id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.'); if (c.creator !== w) throw fail(403, 'Only the wallet that launched this coin can use its studio.'); return c; }
 const PALETTE = ['rock', 'tree', 'gem', 'cell', 'gate', 'dome', 'rocket'];
 // Layouts are drawn by the launcher's browser, so every field is checked before it is stored or shown to anyone else.
@@ -180,6 +190,6 @@ http.createServer(async (req, res) => {
     if (/^\/(launch|feed|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end(page); }
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
-}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
+}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); });
 console.log(`cutscenes: ${viaGrok() ? `Grok video (${VIDEO_MODEL()})` : hasHiggs() ? 'Higgsfield' : 'off'}`); if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
