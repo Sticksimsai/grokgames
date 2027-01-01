@@ -14,3 +14,4 @@ services:
 databases:
   - name: grok-games-db
     plan: basic-256mb
+    ipAllowList: [] # only reachable from Render
