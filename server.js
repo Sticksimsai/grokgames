@@ -13,7 +13,7 @@ import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validK
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
-const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit'], RIDES = ['rover', 'car', 'ship', 'runner'];
+const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit', 'custom'], RIDES = ['rover', 'car', 'ship', 'runner'];
 const SAMPLES = JSON.parse(readFileSync(`${ROOT}/public/samples.json`, 'utf8'));
 const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp4: 'video/mp4' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -30,7 +30,7 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
 const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
@@ -62,12 +62,12 @@ const api = {
     const name = clean(b.name, 32, 'Name'), ticker = clean(b.ticker, 10, 'Ticker').toUpperCase(), prompt = clean(b.prompt, 1500, 'Your idea');
     if (!/^[A-Z0-9]{2,10}$/.test(ticker)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
     if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
-    const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram');
+    const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram'), worldIdea = b.world === 'custom' ? clean(b.worldIdea, 400, 'Your world') : null; if (worldIdea !== null && worldIdea.length < 10) throw fail(400, 'Describe your world in a sentence.');
     const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b.image || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.');
     if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.');
-    const verdict = (await ask([{ role: 'user', content: screen(name, ticker, prompt) }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+    const verdict = (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea);
     const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
