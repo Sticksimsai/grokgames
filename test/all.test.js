@@ -7,7 +7,7 @@ const m = (id, created, out = 6e-6) => ({ id, name: 'xAI: ' + id.split('/')[1], 
 const LIST = [m('x-ai/grok-4.20', 10), m('x-ai/grok-4.7', 30), m('x-ai/grok-4.7-fast', 40), m('openai/gpt-9', 99)];
 const fake = http.createServer(async (req, res) => { if (req.url === '/models') return res.end(JSON.stringify({ data: LIST })); let b = ''; for await (const c of req) b += c; asked.push(JSON.parse(b)); const t = script.shift(); res.writeHead(200, { 'content-type': 'text/event-stream' }); for (let i = 0; i < t.length; i += 500) res.write(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: t.slice(i, i + 500) } }] })}\n\n`); res.end(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 20000, completion_tokens: 5000, cost: .055 } })}\n\ndata: [DONE]\n\n`); });
 await new Promise(r => fake.listen(0, r));
-Object.assign(process.env, { OPENROUTER_BASE_URL: `http://localhost:${fake.address().port}`, OPENROUTER_API_KEY: 'test', WALLET_SECRET: 'test-secret', DATA_DIR: mkdtempSync(tmpdir() + '/hf'), DATABASE_URL: '', CHROME_PATH: '/nope' });
+Object.assign(process.env, { OPENROUTER_BASE_URL: `http://localhost:${fake.address().port}`, OPENROUTER_API_KEY: 'test', WALLET_SECRET: 'test-secret', BUILD_PLAN: '0', DATA_DIR: mkdtempSync(tmpdir() + '/hf'), DATABASE_URL: '', CHROME_PATH: '/nope' });
 const { q, one } = await import('../lib/db.js'), { build, watch } = await import('../lib/agent.js'), { checkGame, composeGame } = await import('../lib/compose.js'), { costOf, newest, current } = await import('../lib/grok.js'), sol = await import('../lib/solana.js');
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
 process.env.CHROME_PATH = '';
@@ -134,4 +134,29 @@ test('lobbies: players of one game see each other, and only positions pass', asy
   const d = await open(`aaaaaaaaaaaa?room=${c.got[0].room}`, 'https://site.test'); await wait(160); assert.equal(d.got[0].room, c.got[0].room, 'an invite link lands in the private lobby'); assert.equal(d.got.filter(m => m.t === 's').at(-1).n, 2);
   assert.deepEqual(mp.lobbiesOf('aaaaaaaaaaaa'), { online: 4, lobbies: [{ room: a.got[0].room, players: 2, max: mp.ROOM_MAX }] }, 'private lobbies are not listed');
   for (const x of [a, b, c, d]) x.ws.close(); await wait(120); assert.equal(mp.onlineNow(), 0); assert.equal(mp.lobbiesOf('aaaaaaaaaaaa').online, 0); server.close(); server.closeAllConnections?.();
+});
+
+test('recreate from X: the tag is read, limits hold, and a recreation is built from the source game with the change', async () => {
+  const x = await import('../lib/x.js'), { makeRemix, REMIX } = await import('../lib/remix.js'), { planAsk, remixBrief } = await import('../lib/prompts.js'), site = 'https://grokgames.studio', me = { id: '1', username: 'GGame_Studio' };
+  assert.equal(x.askOf('@GGame_Studio recreate it at night with twice the drones https://t.co/x'), 'at night with twice the drones'); assert.equal(x.askOf('@GGame_Studio nice game'), null); assert.equal(x.askOf('@GGame_Studio remix this but underwater'), 'underwater'); assert.equal(x.askOf('@a @GGame_Studio recreate'), '');
+  const parent = { id: '9', author_id: '7', text: 'play this https://t.co/a', entities: { urls: [{ expanded_url: 'https://grokgames.studio/coin/0123456789ab?v=3' }] } };
+  assert.deepEqual(x.readTag({ id: '10', author_id: '5', text: '@GGame_Studio recreate with lava' }, parent, me, site), { game: '0123456789ab', ask: 'lava' });
+  assert.equal(x.readTag({ id: '10', author_id: '1', text: '@x recreate' }, parent, me, site), null, 'our own posts are not requests'); assert.equal(x.readTag({ id: '11', author_id: '5', text: '@GGame_Studio love it' }, parent, me, site), null);
+  assert.equal(x.gameIn({ text: 'https://evil.test/coin/0123456789ab' }, site), null, 'only links to this site count'); assert.equal(x.readTag({ id: '12', author_id: '5', text: '@GGame_Studio recreate with lava' }, null, me, site).game, null);
+  assert.match(planAsk({ name: 'T', prompt: 'p' }, 1, null, null, null), /HOOK:[\s\S]*CHECKS:/); assert.match(remixBrief({ name: 'T remix', prompt: 'p', remix_ask: 'lava' }, 'CODE', ''), /<request>lava<\/request>[\s\S]*CODE/);
+  const src = 'aaaa11112222'; await q(`insert into coins(id,name,ticker,prompt,world,ride,creator,agent,agent_secret,status,version) values($1,'Source','SRC','Drive','mars','rover','w','a','s','live',1)`, src); await q(`insert into builds(coin,version,code,note,cost) values($1,1,$2,'n',0)`, src, good);
+  const events = [], deps = { site, vet: async () => 'OK', log: async (id, kind, body) => { events.push([id, kind, body]); }, ready: () => true };
+  const said = await makeRemix({ game: src, ask: 'lava', handle: 'sam', author: '55', tweet: '100' }, deps); assert.match(said, /Recreating Source with your change: "lava"[\s\S]*https:\/\/grokgames\.studio\/coin\/[0-9a-f]{12}$/);
+  const made = await one(`select * from coins where remix_of=$1`, src); assert.equal(made.hidden, true); assert.equal(made.status, 'queued'); assert.equal(made.remix_by, 'sam'); assert.equal(made.mint, null); near(made.balance_usd, REMIX.usd); assert.equal(events[0][1], 'remix');
+  assert.equal(await makeRemix({ game: src, ask: 'lava', handle: 'sam', author: '55', tweet: '100' }, deps), null, 'the same tag is never handled twice');
+  assert.match(await makeRemix({ game: src, ask: 'ice', handle: 'sam', author: '55', tweet: '101' }, deps), /One recreation per person per day/);
+  assert.match(await makeRemix({ game: null, ask: 'ice', handle: 'bo', author: '56', tweet: '102' }, deps), /links a game/);
+  assert.match(await makeRemix({ game: src, ask: 'bad', handle: 'cy', author: '57', tweet: '103' }, { ...deps, vet: async () => 'NO: brand' }), /cannot build that change/);
+  for (let i = 0; i < REMIX.day - 1; i++) await q(`insert into remixes(tweet,author,state) values($1,$2,'made')`, 't' + i, 'u' + i);
+  assert.match(await makeRemix({ game: src, ask: 'more', handle: 'di', author: '58', tweet: '104' }, deps), /recreations are taken/, 'the daily cap holds');
+  assert.equal((await one(`select count(*)::int n from coins where remix_of=$1`, src)).n, 1);
+  // the build itself: version 1 of the recreation is written from the source's code and the asked-for change
+  script.length = 0; script.push('NOTE: Lava now.\n```js\n' + good + '\n```', 'LGTM'); asked.length = 0; await build(made, 'http://localhost:1');
+  const after = await one('select version, status, balance_usd from coins where id=$1', made.id); assert.equal(after.version, 1); near(after.balance_usd, 0);
+  const brief = JSON.stringify(asked[0].messages[1].content); assert.match(brief, /recreation of an existing game/); assert.match(brief, /<request>lava<\/request>/); assert.ok(brief.includes('Dust Run'), 'the source game\'s code is in the brief');
 });

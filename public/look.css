@@ -155,3 +155,11 @@ a.wtf.big{padding:14px 16px;border-bottom:1px solid var(--bd)}a.wtf.big>span:nth
 @media(max-width:640px){.card>div:last-child{grid-template-columns:1fr}.card .spec,.card .btn{grid-column:1;grid-row:auto}}
 .screen .lobby{bottom:8px;gap:12px;padding:5px 14px;flex-wrap:nowrap;white-space:nowrap;font-size:12px}.screen .lobby .link{font-size:12px}.screen #lb-new{display:none}
 body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(.scene.playing) .side{position:static}}
+
+/* a recreation being built: the agents at work over the page */
+.swarm{position:relative;height:120px;margin-bottom:14px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:#050505}
+.swarm i{position:absolute;left:calc(var(--x)*1%);top:calc(var(--y)*1%);width:5px;height:5px;border-radius:50%;background:#fff;opacity:.85;animation:swarm var(--d) ease-in-out calc(var(--i)*-.37s) infinite alternate}
+.swarm i:nth-child(3n){width:3px;height:3px;opacity:.55}.swarm i:nth-child(5n){animation-direction:alternate-reverse}
+@keyframes swarm{0%{transform:translate(0,0)}25%{transform:translate(26px,-18px)}50%{transform:translate(-14px,22px)}75%{transform:translate(34px,12px)}100%{transform:translate(-30px,-16px)}}
+.swarm span{position:absolute;left:14px;bottom:10px;font-size:14px;color:#d0d0d0;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:999px}
+.coin .wtf{padding:10px 0;border-bottom:1px solid var(--bd)}.coin .wtf>span:first-child{flex:1;min-width:0}

@@ -18,6 +18,8 @@ import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusi
 import { hasHiggs, checkKey } from './lib/higgs.js';
 import { cardFor, warmCards } from './lib/card.js';
 import { attachLobbies, lobbiesOf, onlineNow } from './lib/mp.js';
+import { xReady, xState, X_HANDLE, beginConnect, finishConnect, startListener, queueReply } from './lib/x.js';
+import { makeRemix, REMIX } from './lib/remix.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
 import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
@@ -40,7 +42,7 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.hidden,(c.hidden and c.mint_secret is not null) draft,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.remix_of,c.remix_by,c.remix_ask,(select s.name from coins s where s.id=c.remix_of) remix_name,c.hidden,(c.hidden and c.mint_secret is not null) draft,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
 // a game still in the Studio, before its coin exists: unlisted, and its coin address is still ours to sign with
 const DRAFT = `(c.hidden and c.mint_secret is not null)`, isDraft = c => !!(c.hidden && c.mint_secret);
@@ -66,7 +68,7 @@ async function readCoin(b, wallet) {
   return { name, ticker, prompt, world: b.world, ride: b.ride, x, telegram, worldIdea, image, prep, style: prep ? null : style };
 }
 const api = {
-  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
+  'GET /api/config': async () => ({ remix: { on: xReady && xState.connected, handle: X_HANDLE, day: REMIX.day, each: REMIX.each }, live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
   'GET /api/feed': async () => {
     const coins = (await q(`select ${COLS} from coins c where ${SHOWN} and not c.hidden order by c.created desc limit 60`)).map(shape);
     const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and not c.hidden and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
@@ -76,7 +78,8 @@ const api = {
   'GET /api/coins/:id': async (req, id) => {
     const c = await one(`select ${COLS} from coins c where c.id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.');
     const requests = await q(`select r.id,r.wallet,r.body,r.done,r.created,count(v.wallet)::int votes from requests r left join votes v on v.request=r.id where r.coin=$1 group by r.id order by (r.done is null) desc, votes desc, r.id desc limit 50`, id);
-    return { coin: shape(c), requests, events: await q('select id,kind,body,created from events where coin=$1 order by id desc limit 60', id), builds: await q('select version,note,cost,created from builds where coin=$1 order by version desc limit 30', id) };
+    const remixes = c.remix_of ? [] : await q(`select id, remix_by, remix_ask, version from coins where remix_of=$1 and status not in ('draft','sending','dropped') order by created desc limit 12`, id);
+    return { coin: shape(c), remixes, requests, events: await q('select id,kind,body,created from events where coin=$1 order by id desc limit 60', id), builds: await q('select version,note,cost,created from builds where coin=$1 order by version desc limit 30', id) };
   },
   'POST /api/session': async (req, _, b) => {
     limit('s' + ip(req), 20, 60_000); const at = +b.at; if (!validKey(b.wallet) || Math.abs(Date.now() - at) > 5 * 60_000) throw fail(400, 'That sign-in expired. Try again.');
@@ -237,6 +240,9 @@ const server = http.createServer(async (req, res) => {
       throw fail(404, 'Not found.');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Not allowed.');
+    // connecting the site's X account, once. Only that account's sign-in is kept.
+    if (p === '/x/connect') { if (!xReady) throw fail(404, 'X is not set up on this site.'); res.writeHead(302, { location: beginConnect(`${SITE}/x/callback`), 'cache-control': 'no-store' }); return res.end(); }
+    if (p === '/x/callback') { let say; try { say = `Connected as @${await finishConnect(url.searchParams.get('state') || '', url.searchParams.get('code') || '')}. Replies that tag the account and say "recreate" now start a build.`; } catch (e) { say = e.message; } res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" }); return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>X</title><body style="margin:0;background:#000;color:#fff;font:18px/1.5 system-ui,sans-serif;display:grid;place-content:center;min-height:100vh;padding:24px;text-align:center"><p style="max-width:44ch">${attr(say)}</p><p><a style="color:#fff" href="/">Back to the site</a></p>`); }
     if ((m = /^\/games\/([\w-]+)\.html$/.exec(p)) && sampleCode[m[1]]) return game(res, sampleCode[m[1]], m[1]);
     if ((m = /^\/play\/([0-9a-f]{12})$/.exec(p))) { const b = await one(`select b.code,c.name,c.layout,c.layout_v,c.version,c.live from coins c join builds b on b.coin=c.id and b.version=c.version where c.id=$1 and ${SHOWN}`, m[1]); if (!b) throw fail(404, 'Nothing to play yet.'); if (url.searchParams.get('from') === 'x') { const k = `p${m[1]}${ip(req)}`; if (!hits.has(k)) { hits.set(k, { n: 1, until: Date.now() + 600_000 }); q('update coins set plays=plays+1 where id=$1', m[1]).catch(() => {}); } } const lay = layoutOf(b), live = b.live ? liveOf(b) : null; return game(res, b.code, b.name, lay.length || live ? { ...(lay.length ? { layout: lay } : {}), ...(live ? { live } : {}) } : null); }
     if ((m = /^\/prep\/([a-z0-9-]{3,40})-([0-9a-f]{24})(\.mp4)?$/.exec(p))) { const pr = prepOf(m[1]); if (!pr || m[2] !== prepToken(m[1], SECRET)) throw fail(404, 'Not found.'); if (!m[3]) return game(res, pr.code, pr.name); const reel = trailerOf(pr); if (!reel) throw fail(404, 'Not found.'); res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': reel.length, 'cache-control': 'private, max-age=60', 'accept-ranges': 'none' }); return res.end(reel); }
@@ -256,6 +262,6 @@ const server = http.createServer(async (req, res) => {
     if (/^\/(launch|feed|games|studio|docs(\/[a-z-]+)?|(coin|studio)\/[\w-]+)?$/.test(p)) { res.writeHead(200, { 'content-type': MIME.html, 'cache-control': 'no-cache', 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' }); return res.end((m = /^\/coin\/([0-9a-f]{12})$/.exec(p)) ? await coinPage(m[1]) : page); }
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
-}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); attachLobbies(server, { exists: id => one(`select 1 from coins c where c.id=$1 and c.version>0 and ${SHOWN}`, id).then(Boolean), origins: ORIGINS.split(' ') }); setTimeout(() => warmCards().catch(e => console.error('cards', e.message)), 20_000).unref(); });
+}).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); await adoptPrepared().catch(e => console.error('adopt', e.message)); startAgents(`http://localhost:${PORT}`); startListener(async tag => { const text = await makeRemix(tag, { site: SITE, vet, log, ready: hasKey }); if (text) await queueReply(tag.tweet, text); }, SITE).catch(e => console.error('x', e.message)); attachLobbies(server, { exists: id => one(`select 1 from coins c where c.id=$1 and c.version>0 and ${SHOWN}`, id).then(Boolean), origins: ORIGINS.split(' ') }); setTimeout(() => warmCards().catch(e => console.error('cards', e.message)), 20_000).unref(); });
 console.log(`cutscenes: ${viaGrok() ? `Grok video (${VIDEO_MODEL()})` : hasHiggs() ? 'Higgsfield' : 'off'}`); if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
