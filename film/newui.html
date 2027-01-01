@@ -14,8 +14,8 @@ function screen(k, cx, cy, z, a = 1, dx = 0, dy = 0) { const i = IM[k], s = S * 
 const rr = (X, Y, w, h, r) => { x.beginPath(); x.roundRect(X, Y, w, h, r); };
 function cap(t, big, small, side = 'l') {   // t: 0..1 through the scene
   const a = out(t * 5) * (1 - out((t - .88) * 9)), y = H - 150, X = side === 'l' ? 90 : W - 90; if (a <= 0) return; x.save(); x.textAlign = side === 'l' ? 'left' : 'right';
-  x.font = '700 92px Barlow'; const w = x.measureText(big).width; x.globalAlpha = a; const g = x.createLinearGradient(0, H - 520, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.4, 'rgba(0,0,0,.985)'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, H - 520, W, 520);
-  x.beginPath(); x.rect(0, y - 90, W, 112); x.clip(); x.fillStyle = '#fff'; x.fillText(big, X, y + (1 - out(t * 6)) * 110); x.restore();
+  x.font = '700 92px Barlow'; const w = x.measureText(big).width; x.globalAlpha = Math.min(1, a * 6); const g = x.createLinearGradient(0, H - 520, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.4, 'rgba(0,0,0,.985)'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, H - 520, W, 520);
+  x.globalAlpha = a; x.beginPath(); x.rect(0, y - 90, W, 112); x.clip(); x.fillStyle = '#fff'; x.fillText(big, X, y + (1 - out(t * 6)) * 110); x.restore();
   if (small) { x.save(); x.globalAlpha = a * out((t - .08) * 6); x.textAlign = side === 'l' ? 'left' : 'right'; x.font = '400 36px Barlow'; x.fillStyle = '#c9c9c9'; x.fillText(small, X, y + 58); x.restore(); }
   x.save(); x.globalAlpha = a; x.fillStyle = '#fff'; x.fillRect(side === 'l' ? 90 : W - 90 - 64 * out(t * 5), y - 108, 64 * out(t * 5), 6); x.restore();
 }
