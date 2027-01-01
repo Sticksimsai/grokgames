@@ -370,4 +370,32 @@ def sfirst(path):
   for i in range(34): m.add(f(518) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
   m.add(f(518) + 2.1, blip(N('E5'), .25, .8), rev=.6); m.add(f(518) + 2.1, blip(N('B5'), .3, .5), rev=.6)
   m.out(path, .45)
-dict(sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def sfirst2(path):
+  # 150 bpm, dry and digital: sub, clicks and bleeps, a cut on every 12 frames. No pads until the end card.
+  m = Mix(18.7); f = lambda n: n / 30; g = .4
+  for i in range(24): m.add(i * .024, tick(.7), pan=rng.uniform(-.2, .2), rev=.03)   # the command being typed
+  m.add(f(18), impact(1.1, 1.2), rev=.4); m.add(f(18), glitch(.18, .5), rev=.1)
+  def bars(t0, n, root, lead=None, busy=1):
+    for k in range(n):
+      t = t0 + k * g; m.add(t, kick(1), rev=.02); m.add(t, bass(N(root) * 2, .3, 1, 2.2), rev=0); m.add(t + .2, hat(.8, .03), pan=.3, rev=.04)
+      if busy: m.add(t + .1, hat(.4, .02), pan=-.3, rev=.03); m.add(t + .3, hat(.4, .02), pan=-.3, rev=.03)
+      if k % 2: m.add(t, clap(.8), rev=.2)
+      if lead: m.add(t, blip(N(lead[k % len(lead)]), .08, .7), pan=.4 * (-1) ** k, rev=.35); m.add(t + .2, blip(N(lead[(k + 2) % len(lead)]) * 2, .05, .4), pan=-.4 * (-1) ** k, rev=.35)
+  bars(f(36), 7, 'D1', ['D5', 'A4', 'F5', 'C5']); m.add(f(72), click(), rev=.2)
+  for i in range(4): m.add(f(86) + i * 8 / 30, blip(1320 + 220 * i, .06, .8), rev=.3)          # readout lines
+  m.add(f(118), glitch(.1, .6), rev=.1); bars(f(120), 5, 'F1', ['F5', 'C5', 'A5', 'G5'])
+  for i in range(70): m.add(f(120) + i * .027, tick(.3), pan=-.5, rev=.02)
+  m.add(f(176), whoosh(.14, 2000, 9000, .7, True), rev=.2)
+  for i in range(3):                                                                             # the voice: no drums, three phrases
+    t = f(180 + i * 16); m.add(t, thud(.9, 70 - 8 * i), rev=.3)
+    for j in range(9): m.add(t + j * .05, .5 * bp(rng.standard_normal(int(.045 * SR)), 300 + 500 * rng.random(), 2400) * env(.045, .004, 5), pan=rng.uniform(-.15, .15), rev=.15)
+  bars(f(228), 2, 'D1', None, 0); m.add(f(228), bell(N('A5'), .4, 1), rev=.5)
+  bars(f(252), 4, 'D1', ['D5', 'F5', 'A5', 'C6'])
+  for i in range(4): m.add(f(256) + i * 7 / 30, bell(N(['D5', 'F5', 'A5', 'D6'][i]), .5, .9), pan=.4, rev=.5)   # things landing
+  for i in range(3): m.add(f(300 + i * 10), impact(.9, .5), rev=.3); m.add(f(300 + i * 10), glitch(.12, .5), pan=.3 * (i - 1), rev=.1)
+  bars(f(330), 7, 'A1', ['A4', 'E5', 'C5', 'G5']); m.add(f(372), click(), rev=.2); m.add(f(372), impact(1, 1), rev=.4)
+  for i in range(4): m.add(f(386) + i * 7 / 30, blip(1320 + 220 * i, .06, .8), rev=.3)
+  m.add(f(408), riser(.4, .6), rev=.3)
+  for i in range(6): m.add(f(420 + i * 4), kick(1), rev=.02); m.add(f(420 + i * 4), glitch(.1, .5), rev=.08)
+  endcard(m, f(444), 38); m.out(path, .4)
+dict(sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
