@@ -327,4 +327,15 @@ def dogefast(path):
   m.add(8.4, impact(1.3, 2.2), rev=.6); m.add(8.4, pad([N('D2'), N('A2'), N('D3'), N('F#3'), N('A3')], 3.6, 1.2), rev=.7)
   for k in range(6): m.add(8.4 + k * .4, kick(.8), rev=.03); m.add(8.6 + k * .4, hat(.5, .05), rev=.1)
   m.add(11.0, impact(.9, 1.6), rev=.6); m.add(11.3, bell(N('D5'), 1.2, .9), rev=.7); m.out(path, .8)
-dict(dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def model(path):
+  # 150 bpm again so the 12-frame cuts land on beats, but sparse: a pulse, then one switch
+  m = Mix(9.1); m.add(.07, thud(1.3, 66), rev=.45)
+  for i in range(8):
+    t = 1.0 + i * .4; m.add(t, kick(.9), rev=.02); m.add(t, bass(N(['E1', 'E1', 'G1', 'A1'][i // 2]) * 2, .34, .9, 2), rev=0); m.add(t + .2, hat(.5, .04), rev=.08); m.add(t, pluck(N(['E4', 'B4', 'E5', 'G5', 'B4', 'E5', 'G5', 'B5'][i]), .25, .8), pan=.3 * (-1) ** i, rev=.45)
+    if i % 2: m.add(t, clap(.7), rev=.25)
+  m.add(4.2, pad([N('E2'), N('B2'), N('E3')], 2.6, 1), rev=.6)
+  for i in range(10): m.add(4.4 + i * .11, tick(.6), pan=rng.uniform(-.3, .3), rev=.05)
+  m.add(4.9, riser(.43, .7), rev=.3); m.add(5.33, impact(1.4, 2), rev=.6); m.add(5.33, click(), rev=.2)
+  for j, f in enumerate(['E4', 'G#4', 'B4', 'E5']): m.add(5.36 + j * .06, bell(N(f), 1.2, .8), pan=.3 * (-1) ** j, rev=.65)
+  endcard(m, 6.667, 37); m.out(path, .4)
+dict(model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
