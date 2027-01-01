@@ -266,6 +266,7 @@ async function load() { const f = await api('feed'); f.samples = f.samples.map(s
 (async () => {
   try { [cfg, feed] = await Promise.all([api('config'), load()]); preview = false; }
   catch { feed.samples = (await (await fetch('samples.json')).json()).map(s => ({ ...s, sample: true })); $('#strip').textContent = 'Preview. Nothing goes on chain here.'; }
+  if (cfg.notice && !$('.notice')) { const n = document.createElement('div'), part = `<span>${esc(cfg.notice)}</span>`.repeat(3); n.className = 'notice'; n.setAttribute('role', 'status'); n.setAttribute('aria-label', cfg.notice); n.innerHTML = `<div aria-hidden="true">${part}${part}</div>`; document.body.prepend(n); document.body.classList.add('noticed'); }
   if (!preview) { setMe(me); setInterval(async () => { // new posts drop in at the top without touching a game that is running
     if (document.hidden) return; try { const last = feed.posts[0]?.id || 0; feed = await load(); if (!$('#list') || tab !== 'new' || playing()) return; const fresh = feed.posts.filter(p => +p.id > +last); if (fresh.length) { $('#list').innerHTML = feedList(); $$('#list .post').slice(0, fresh.length).forEach(p => p.classList.add('new')); } } catch {} }, 15_000); }
   $$('.nav a:not([target])').forEach(a => a.setAttribute('href', U(a.getAttribute('href').slice(1)))); route();

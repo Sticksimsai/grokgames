@@ -42,7 +42,7 @@ const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) thro
 const social = (v, kind) => { const s = String(v || '').trim(); if (!s) return null; const m = (kind === 'x' ? /^(?:@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/)?(\w{1,15})\/?$/ : /^(?:@|(?:https?:\/\/)?t\.me\/)?(\+?[\w-]{3,40})\/?$/).exec(s); if (!m) throw fail(400, kind === 'x' ? "That X account doesn't look right. Use @name." : "That Telegram link doesn't look right. Use t.me/name."); return (kind === 'x' ? 'https://x.com/' : 'https://t.me/') + m[1]; };
 
 const api = {
-  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null }),
+  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? 'Our X account just got suspended. We are in the middle of setting up a new one and will link it here as soon as it is live.').trim().slice(0, 240) || null }),
   'GET /api/feed': async () => {
     const coins = (await q(`select ${COLS} from coins c where ${SHOWN} order by c.created desc limit 60`)).map(shape);
     const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
