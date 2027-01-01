@@ -21,7 +21,7 @@ h1,h2,h3{font-weight:700;text-transform:uppercase;line-height:1.08;margin:0;text
 .scene>img,.scene>iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover;display:block}
 .scene::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.45),transparent 18%),linear-gradient(80deg,rgba(0,0,0,.62),transparent 58%);pointer-events:none}.scene.playing::after{display:none}
 .words{position:absolute;z-index:1;left:var(--pad);right:var(--pad);bottom:clamp(40px,9vh,96px);max-width:600px;display:grid;gap:16px;justify-items:start}.words>p{font-size:18px;max-width:46ch}.scene.playing .words{display:none}
-#pad{background:#2a120a url(posters/dust-run.jpg) 50%/cover}#world{pointer-events:none;opacity:0;transition:opacity .4s}#world.ready{opacity:1}#world.cut{opacity:0}
+#pad{background:#2a120a url(posters/dust-run.jpg) 50%/cover}#world,#lw{pointer-events:none;opacity:0;transition:opacity .4s}#world.ready,#lw.ready{opacity:1}#world.cut,#lw.cut{opacity:0}
 #mark{width:clamp(104px,10vw,148px);height:auto;stroke-width:5.4;stroke-linecap:butt;stroke-linejoin:miter;overflow:visible;margin-bottom:6px}#mark path{stroke-dasharray:1;animation:draw 1.1s cubic-bezier(.6,0,.2,1) both}#mark path:nth-child(2){animation-delay:.25s}@keyframes draw{from{stroke-dashoffset:1}}
 /* the loose bar of the second G fills while an idea is being typed */
 #mark .bar{animation:none;stroke-dashoffset:calc(1 - var(--p,1))}
