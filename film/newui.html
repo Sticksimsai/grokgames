@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:Barlow;font-weight:400;src:url(/fonts/barlow-latin-400-normal.woff2)}@font-face{font-family:Barlow;font-weight:700;src:url(/fonts/barlow-latin-700-normal.woff2)}
+body{margin:0;background:#000}</style><canvas id="c" width="1920" height="1080"></canvas><script>
+// "New look" film: the live site's own screens, cut on a 12-frame beat. node film/promo.js with PAGE=film/newui.html
+const W = 1920, H = 1080, c = document.getElementById('c'), x = c.getContext('2d'), frames = 528, B = 12;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, out = t => 1 - (1 - clamp(t)) ** 3, io = t => (t = clamp(t)) < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2, back = t => { t = clamp(t); const s = 1.7; return 1 + (s + 1) * (t - 1) ** 3 + s * (t - 1) ** 2; };
+const IM = {}, load = (k, src) => new Promise(r => { const i = new Image(); i.onload = () => { IM[k] = i; r(); }; i.onerror = () => r(); i.src = src; });
+// real Doge Mission footage, a short run from each stage
+const CLIPS = [['d0', 70], ['d1', 120], ['d2', 210], ['d3', 150], ['d4', 60]], CL = 26;
+const ready = Promise.all([...['home', 'games', 'coin', 'launch', 'studio', 'phone'].map(k => load(k, `/nu/${k}.jpg`)), ...CLIPS.flatMap(([d, a]) => Array.from({ length: CL }, (_, i) => load(`${d}-${i}`, `/f/${d}/${a + i}.jpg`))), document.fonts.load('700 40px Barlow'), document.fonts.load('400 40px Barlow')]);
+const S = W / 1500;   // a screenshot at "fit width"
+// draws a screen so that the point (cx, cy) of the screenshot sits at the centre of the frame, z times bigger than fit-width
+function screen(k, cx, cy, z, a = 1, dx = 0, dy = 0) { const i = IM[k], s = S * z; x.save(); x.globalAlpha = a; x.imageSmoothingQuality = 'high'; x.drawImage(i, W / 2 - cx * s + dx, H / 2 - cy * s + dy, i.width * s, i.height * s); x.restore(); return { s, ox: W / 2 - cx * s + dx, oy: H / 2 - cy * s + dy }; }
+const rr = (X, Y, w, h, r) => { x.beginPath(); x.roundRect(X, Y, w, h, r); };
+function cap(t, big, small, side = 'l') {   // t: 0..1 through the scene
+  const a = out(t * 5) * (1 - out((t - .88) * 9)), y = H - 150, X = side === 'l' ? 90 : W - 90; if (a <= 0) return; x.save(); x.textAlign = side === 'l' ? 'left' : 'right';
+  x.font = '700 92px Barlow'; const w = x.measureText(big).width; x.globalAlpha = a; const g = x.createLinearGradient(0, H - 520, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.4, 'rgba(0,0,0,.985)'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, H - 520, W, 520);
+  x.beginPath(); x.rect(0, y - 90, W, 112); x.clip(); x.fillStyle = '#fff'; x.fillText(big, X, y + (1 - out(t * 6)) * 110); x.restore();
+  if (small) { x.save(); x.globalAlpha = a * out((t - .08) * 6); x.textAlign = side === 'l' ? 'left' : 'right'; x.font = '400 36px Barlow'; x.fillStyle = '#c9c9c9'; x.fillText(small, X, y + 58); x.restore(); }
+  x.save(); x.globalAlpha = a; x.fillStyle = '#fff'; x.fillRect(side === 'l' ? 90 : W - 90 - 64 * out(t * 5), y - 108, 64 * out(t * 5), 6); x.restore();
+}
+const flash = (f, n = 4, v = .85) => { if (f < n) { x.fillStyle = `rgba(255,255,255,${v * (1 - f / n) ** 2})`; x.fillRect(0, 0, W, H); } };
+function gg(cx, cy, k, p = 1) { x.save(); x.translate(cx, cy); x.scale(k, k); x.translate(-30, -15); x.transform(1, 0, Math.tan(-8 * Math.PI / 180), 1, 3.5, 1); x.strokeStyle = '#fff'; x.lineWidth = 5.4; x.lineJoin = 'miter'; for (const [d, len] of [['M26 2.7H9.5L4.7 7.5v13L9.5 25.3H23.3V14H14', 82], ['M54 2.7H37.5l-4.8 4.8v13l4.8 4.8H51.3V18.6', 74], ['M54 14H42', 12]]) { x.setLineDash([len * p, 200]); x.stroke(new Path2D(d)); } x.restore(); }
+// a camera move: from [cx,cy,z] to [cx,cy,z], eased
+const cam = (a, b, t, e = io) => a.map((v, i) => lerp(v, b[i], e(t)));
+const shake = (f, n = 6, amp = 14) => f < n ? [Math.sin(f * 2.9) * amp * (1 - f / n), Math.cos(f * 3.7) * amp * (1 - f / n)] : [0, 0];
+
+const SC = [
+  // 0: the slam
+  [30, (f, t) => { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); const z = f < B ? 0 : 1; gg(W / 2, 400, 5.2, out(f / 14));
+    if (z) { const k = 1 + .5 * (1 - out((f - B) / 5)); x.save(); x.translate(W / 2, 690); x.scale(k, k); x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '700 170px Barlow'; x.fillText('New look', 0, 0); x.restore(); x.textAlign = 'center'; x.font = '400 40px Barlow'; x.fillStyle = '#9a9a9a'; x.globalAlpha = out((f - 16) / 6); x.fillText('Grok Games Studios', W / 2, 770); x.globalAlpha = 1; flash(f - B, 4, .9); } }],
+  // 1: home, four hits
+  [60, (f, t) => { const hit = Math.min(3, f / 15 | 0), lf = f % 15, V = [[[750, 400, 1.02], [750, 400, 1]], [[690, 300, 2.5], [700, 300, 2.25]], [[712, 560, 2.05], [712, 600, 1.9]], [[1198, 280, 2.5], [1198, 330, 2.3]]][hit], [cx, cy, z] = cam(V[0], V[1], lf / 15, out), [sx, sy] = shake(lf, 5, hit ? 10 : 0);
+    screen('home', cx, cy, z, 1, sx, sy); flash(lf, 3, hit ? .5 : 0); cap(t, 'Every game is an account', 'It posts each new version. You play it in the post.'); }],
+  // 2: the profile, then into the game
+  [96, (f, t) => { const [cx, cy, z] = f < 20 ? cam([750, 400, 1], [820, 350, 1.12], f / 20, out) : cam([820, 350, 1.12], [874.5, 326, 1.555], (f - 20) / 14, io), v = screen('coin', cx, cy, z);
+    if (f >= 20) { const k = Math.min(4, (f - 20) / 15 | 0), lf = (f - 20) % 15, im = IM[`${CLIPS[k][0]}-${Math.min(CL - 1, lf + (k === 4 ? (f - 80) : 0))}`], X = v.ox + 392 * v.s, Y = v.oy + 55 * v.s, w = 965 * v.s, h = 542 * v.s; x.save(); rr(X, Y, w, h, 16 * v.s); x.clip(); if (im) { const ih = w * 9 / 16; x.drawImage(im, X, Y - (ih - h) / 2, w, ih); } x.restore(); flash(lf, 3, .55); }
+    else { const p = out((f - 8) / 6), v2 = v; x.save(); x.globalAlpha = .9 * (f > 12 ? 1 : 0); x.strokeStyle = '#fff'; x.lineWidth = 5; rr(v2.ox + (817 - 8 * p) * v2.s, v2.oy + (299 - 6 * p) * v2.s, (116 + 16 * p) * v2.s, (54 + 12 * p) * v2.s, 40 * v2.s); x.stroke(); x.restore(); flash(f, 4, .6); }
+    cap(t, f < 20 ? 'A page for every game' : 'Press play. It runs right here.', f < 20 ? 'Doge Mission, built by a Grok agent' : 'Real gameplay from Doge Mission'); }],
+  // 3: the wall, a whip across it
+  [48, (f, t) => { const [cx, cy, z] = cam([560, 250, 2.1], [1190, 560, 1.75], t, io); screen('games', cx, cy, z); flash(f, 3, .5); cap(t, 'Every game on one wall', 'Search by name, ticker or world', 'r'); }],
+  // 4: launch
+  [72, (f, t) => { const [cx, cy, z] = f < 42 ? cam([640, 210, 2.3], [640, 215, 2.15], f / 42, out) : cam([640, 215, 2.15], [1134, 560, 2.0], (f - 42) / 9, io), v = screen('launch', cx, cy, z);
+    const txt = 'A kart race on a frozen lake. The ice cracks behind me and the shortcuts are the thin parts.', n = Math.min(txt.length, f * 3.1 | 0), X = v.ox + 394 * v.s, Y = v.oy + 107 * v.s; x.fillStyle = '#000'; x.fillRect(X, Y, 482 * v.s, 120 * v.s); x.fillStyle = '#fff'; x.font = `400 ${18 * v.s}px Barlow`; x.textAlign = 'left';
+    const words = txt.slice(0, n).split(' '); let line = '', ly = 0; for (const w of words) { if (x.measureText(line + w).width > 452 * v.s) { x.fillText(line, X + 13 * v.s, Y + (27 + ly * 26) * v.s); line = ''; ly++; } line += w + ' '; } x.fillText(line + (f % 10 < 6 && n < txt.length ? '|' : ''), X + 13 * v.s, Y + (27 + ly * 26) * v.s);
+    if (f >= 54) { const p = out((f - 56) / 5); x.save(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.globalAlpha = f > 56 ? 1 : 0; rr(v.ox + (931 - 6 * p) * v.s, v.oy + (563 - 5 * p) * v.s, (408 + 12 * p) * v.s, (48 + 10 * p) * v.s, 40 * v.s); x.stroke(); x.restore(); flash(f - 56, 4, .7); }
+    flash(f, 3, .5); cap(t, f < 50 ? 'Describe the game' : 'Build it first. Launch when ready.', f < 50 ? 'A few sentences is the whole brief' : 'One coin, one Grok agent'); }],
+  // 5: studio
+  [72, (f, t) => { const hit = Math.min(2, f / 24 | 0), lf = f % 24, V = [[[750, 400, 1], [750, 400, 1.03]], [[1298, 240, 2.5], [1298, 270, 2.35]], [[590, 370, 1.5], [590, 370, 1.62]]][hit], [cx, cy, z] = cam(V[0], V[1], lf / 24, out), [sx, sy] = shake(lf, 5, 9); screen('studio', cx, cy, z, 1, sx, sy); flash(lf, 3, .5);
+    cap(t, ['The Studio is a workbench', 'Talk to the agent', 'It changes the game in front of you'][hit], ['Game in the middle, tools under it, agent on the right', 'Type it or say it out loud', 'Items, levels, camera, music'][hit], hit === 1 ? 'l' : 'l'); }],
+  // 6: phone
+  [48, (f, t) => { screen('home', 750, 400, 1.12 + .05 * t, .28); x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, W, H); const i = IM.phone, h = 940, w = h * 500 / 900, k = back(f / 12), X = W / 2 - w / 2 + 330, Y = H / 2 - h / 2 + (1 - k) * 700;
+    x.save(); x.shadowColor = 'rgba(255,255,255,.18)'; x.shadowBlur = 60; rr(X - 12, Y - 12, w + 24, h + 24, 52); x.fillStyle = '#111'; x.fill(); x.restore(); x.save(); rr(X, Y, w, h, 42); x.clip(); x.drawImage(i, X, Y, w, h); x.restore(); x.strokeStyle = '#3a3a3a'; x.lineWidth = 3; rr(X - 12, Y - 12, w + 24, h + 24, 52); x.stroke();
+    x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = '700 104px Barlow'; const a = out((f - 4) / 8); x.globalAlpha = a; x.fillText('Same feed', 150 - (1 - a) * 80, 480); x.fillText('on your phone', 150 - (1 - a) * 80, 596); x.font = '400 38px Barlow'; x.fillStyle = '#c9c9c9'; x.fillText('Tabs along the bottom, games in the post', 154, 668); x.globalAlpha = 1; flash(f, 3, .5); }],
+  // 7: stutter montage
+  [36, (f, t) => { const L = [['home', 712, 560, 1.9], ['coin', 874, 326, 1.5], ['games', 880, 400, 1.4], ['launch', 1134, 400, 1.7], ['studio', 590, 370, 1.5], ['home', 690, 300, 2.3], ['games', 560, 250, 2], ['coin', 750, 400, 1], ['studio', 1298, 260, 2.3], ['launch', 640, 215, 2.1], ['home', 1198, 300, 2.3], ['home', 750, 400, 1]], n = Math.min(L.length - 1, f / 3 | 0), [k, cx, cy, z] = L[n]; screen(k, cx, cy, z * (1 + .04 * (f % 3))); if (f % 3 === 0) flash(0, 1, .35); }],
+  // 8: end card
+  [66, (f, t) => { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); screen('home', 750, 400, 1.06 - .04 * out(t), .16 * out(f / 10)); const k = 1 + .35 * (1 - out(f / 6)); gg(W / 2, 380, 4.6 * k, 1); x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '700 120px Barlow'; x.globalAlpha = out((f - 6) / 8); x.fillText('The new look is live', W / 2, 650 + (1 - out((f - 6) / 8)) * 40); x.font = '400 50px Barlow'; x.fillStyle = '#c9c9c9'; x.globalAlpha = out((f - 16) / 8); x.fillText('grokgames.studio', W / 2, 740); x.font = '400 28px Barlow'; x.fillStyle = '#7d7d7d'; x.globalAlpha = out((f - 24) / 8); x.fillText('Independent project. Not made by or connected to xAI or SpaceX.', W / 2, 1010); x.globalAlpha = 1; flash(f, 5, .9); }],
+];
+const STARTS = []; { let a = 0; for (const [n] of SC) { STARTS.push(a); a += n; } if (a !== frames) throw new Error('frames ' + a); }
+function renderFrame(n) { let i = SC.length - 1; while (STARTS[i] > n) i--; const f = n - STARTS[i]; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.setLineDash([]); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.save(); SC[i][1](f, f / SC[i][0]); x.restore(); return c.toDataURL('image/jpeg', .93); }
+</script>

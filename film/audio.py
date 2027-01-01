@@ -398,4 +398,34 @@ def sfirst2(path):
   m.add(f(408), riser(.4, .6), rev=.3)
   for i in range(6): m.add(f(420 + i * 4), kick(1), rev=.02); m.add(f(420 + i * 4), glitch(.1, .5), rev=.08)
   endcard(m, f(444), 38); m.out(path, .4)
-dict(sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def newui(path):
+  # 150 bpm, hard and dry: a cut on every hit, ticks for typing, real drums only where the game plays.
+  m = Mix(17.6); f = lambda n: n / 30
+  for i in range(10): m.add(i * .03, tick(.6), pan=rng.uniform(-.3, .3), rev=.03)
+  m.add(f(6), riser(.2, .5), rev=.2); m.add(f(12), impact(1.2, 1.2), rev=.45); m.add(f(12), glitch(.16, .6), rev=.1)
+  def beat(t, root, lead=None, k=0, busy=1):
+    m.add(t, kick(1), rev=.02); m.add(t, bass(N(root) * 2, .28, 1, 2.3), rev=0); m.add(t + .2, hat(.8, .03), pan=.3, rev=.04)
+    if busy: m.add(t + .1, hat(.4, .02), pan=-.3, rev=.03); m.add(t + .3, hat(.4, .02), pan=-.3, rev=.03)
+    if k % 2: m.add(t, clap(.8), rev=.2)
+    if lead: m.add(t, blip(N(lead[k % len(lead)]), .08, .7), pan=.4 * (-1) ** k, rev=.35); m.add(t + .2, blip(N(lead[(k + 2) % len(lead)]) * 2, .05, .4), pan=-.4 * (-1) ** k, rev=.35)
+  for k in range(4): t = f(30 + k * 15); beat(t, 'D1', ['D5', 'A4', 'F5', 'C5'], k); m.add(t, thud(.7, 90), rev=.2)          # home: four hits
+  m.add(f(90), whoosh(.16, 1500, 9000, .7, True), rev=.2); m.add(f(90), impact(.9, .6), rev=.3); m.add(f(102), click(), rev=.2)
+  for k in range(5):                                                                                                   # the game plays: full drums, a rising line
+    t = f(110 + k * 15); beat(t, 'F1', ['F5', 'A5', 'C6', 'D6', 'F6'], k); m.add(t + .25, kick(.8), rev=.02); m.add(t, bell(N(['F5', 'A5', 'C6', 'D6', 'F6'][k]), .4, .8), pan=.3, rev=.5)
+  m.add(f(184), whoosh(.5, 400, 8000, .9), rev=.25)
+  for k in range(4): beat(f(186 + k * 12), 'A1', ['A4', 'E5', 'C5', 'G5'], k)
+  m.add(f(234), thud(.9, 70), rev=.3)
+  for i in range(30): m.add(f(236) + i * .043, tick(.5), pan=rng.uniform(-.25, .25), rev=.03)                          # typing the brief
+  for k in range(3): m.add(f(246 + k * 12), bass(N('D1') * 2, .28, .8, 2), rev=0); m.add(f(246 + k * 12) + .2, hat(.6, .03), pan=.3, rev=.04)
+  m.add(f(276), whoosh(.3, 800, 9000, .8, True), rev=.2); m.add(f(290), click(), rev=.2); m.add(f(290), impact(1, .8), rev=.35)
+  for k in range(3):
+    t = f(306 + k * 24); m.add(t, impact(.8, .5), rev=.3); beat(t, 'D1', ['D5', 'F5', 'A5'], k); beat(t + .4, 'D1', ['A5', 'C6', 'D6'], k + 1, 0)
+  for j in range(9): m.add(f(332) + j * .05, .5 * bp(rng.standard_normal(int(.045 * SR)), 300 + 500 * rng.random(), 2400) * env(.045, .004, 5), pan=rng.uniform(-.15, .15), rev=.15)   # the voice
+  m.add(f(378), whoosh(.25, 300, 6000, .8), rev=.3); m.add(f(384), thud(1, 60), rev=.3)
+  for k in range(3): beat(f(390 + k * 12), 'F1', ['F5', 'C5', 'A5'], k, 0)
+  m.add(f(414), riser(.4, .7), rev=.3)
+  for i in range(12): m.add(f(426 + i * 3), kick(.9) if i % 2 == 0 else hat(1, .03), rev=.02); m.add(f(426 + i * 3), glitch(.08, .45), pan=.4 * (-1) ** i, rev=.06)
+  t = f(462); m.add(t, impact(1.3, 1.8), rev=.5); m.add(t, pad([N('D3'), N('A3'), N('F4'), N('D5')], 2.2, 1), rev=.6)
+  for i, n in enumerate(['D5', 'A5', 'D6']): m.add(t + .15 + i * .14, bell(N(n), .7, .9), pan=(i - 1) * .4, rev=.6)
+  m.out(path, .5)
+dict(newui=newui, sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
