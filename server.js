@@ -17,7 +17,7 @@ import { screen } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
 import { hasHiggs, checkKey } from './lib/higgs.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
-import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
+import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
@@ -38,8 +38,10 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.hidden,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,c.cut_line,(c.prep is not null) cut_own,c.hidden,(c.hidden and c.mint_secret is not null) draft,c.layout_v,(c.live is not null) has_live,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
+// a game still in the Studio, before its coin exists: unlisted, and its coin address is still ours to sign with
+const DRAFT = `(c.hidden and c.mint_secret is not null)`, isDraft = c => !!(c.hidden && c.mint_secret);
 const shape = c => ({ ...c, mint: c.hidden ? null : c.mint, launch_sig: c.hidden ? null : c.launch_sig, prelaunch: !!c.hidden, hidden: undefined, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
 const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
@@ -47,6 +49,17 @@ const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) thro
 // "@name", "x.com/name" or a full link become one clean address. Anything else is refused.
 const social = (v, kind) => { const s = String(v || '').trim(); if (!s) return null; const m = (kind === 'x' ? /^(?:@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/)?(\w{1,15})\/?$/ : /^(?:@|(?:https?:\/\/)?t\.me\/)?(\+?[\w-]{3,40})\/?$/).exec(s); if (!m) throw fail(400, kind === 'x' ? "That X account doesn't look right. Use @name." : "That Telegram link doesn't look right. Use t.me/name."); return (kind === 'x' ? 'https://x.com/' : 'https://t.me/') + m[1]; };
 
+// what a launcher types in, checked the same way for a launch and for a Studio opened before launch
+const picOf = v => { const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(v || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.'); if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.'); return pic[1]; };
+const tickerOf = v => { const t = clean(v, 10, 'Ticker').toUpperCase(); if (!/^[A-Z0-9]{2,10}$/.test(t)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); return t; };
+async function readCoin(b, wallet) {
+  const name = clean(b.name, 32, 'Name'), ticker = tickerOf(b.ticker), prompt = clean(b.prompt, 1500, 'Your idea'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
+  if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
+  const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram'), worldIdea = b.world === 'custom' ? clean(b.worldIdea, 400, 'Your world') : null; if (worldIdea !== null && worldIdea.length < 10) throw fail(400, 'Describe your world in a sentence.');
+  const image = picOf(b.image), prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
+  const verdict = prep ? 'OK' : (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+  return { name, ticker, prompt, world: b.world, ride: b.ride, x, telegram, worldIdea, image, prep };
+}
 const api = {
   'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? 'Our old X account was suspended. This is our new X: @GGame_Studio. Follow us there for updates.').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
   'GET /api/feed': async () => {
@@ -67,25 +80,45 @@ const api = {
   },
   'POST /api/launch': async (req, _, b) => {
     const wallet = must(req); if (!launchesLive() || !hasKey()) throw fail(503, 'Launches are not open yet.'); limit('l' + wallet, 6, 3600_000); limit('li' + ip(req), 12, 3600_000);
-    const name = clean(b.name, 32, 'Name'), ticker = clean(b.ticker, 10, 'Ticker').toUpperCase(), prompt = clean(b.prompt, 1500, 'Your idea');
-    if (!/^[A-Z0-9]{2,10}$/.test(ticker)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
-    if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
-    const x = social(b.x, 'x'), telegram = social(b.telegram, 'telegram'), worldIdea = b.world === 'custom' ? clean(b.worldIdea, 400, 'Your world') : null; if (worldIdea !== null && worldIdea.length < 10) throw fail(400, 'Describe your world in a sentence.');
-    const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b.image || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.');
-    if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.');
-    const prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
-    const verdict = prep ? 'OK' : (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+    const d = await readCoin(b, wallet);
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep,live) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea, prep ? prep.key : null, prepLive(prep));
-    const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep,live) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea, d.prep ? d.prep.key : null, prepLive(d.prep));
+    const { tx, message } = await launchTx({ name: d.name, ticker: d.ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
   // a prepared game, shown only to a wallet allowed to launch with it
   'GET /api/prep/:id': async (req, key) => { const w = must(req), p = prepOf(key); if (!p || !mayPrep(w)) throw fail(404, 'No prepared game here.'); const t = prepToken(key, SECRET); return { key: p.key, name: p.name, ticker: p.ticker, prompt: p.prompt, world: p.world, worldIdea: p.worldIdea || '', ride: p.ride, line: p.line || '', image: p.image ? `data:image/jpeg;base64,${p.image}` : null, play: `/prep/${p.key}-${t}`, trailer: p.trailer ? `/prep/${p.key}-${t}.mp4` : null }; },
   'POST /api/launch/:id': async (req, id, b) => {
-    const wallet = must(req), c = await one(`update coins set status='sending' where id=$1 and creator=$2 and status='draft' returning *`, id, wallet); if (!c) throw fail(404, 'That launch has already been sent or has expired.');
+    const wallet = must(req), c = await one(`update coins set status='sending' where id=$1 and creator=$2 and status='draft' and not hidden returning *`, id, wallet); if (!c) throw fail(404, 'That launch has already been sent or has expired.');
     let sig; try { sig = await sendLaunch(b.tx, c.tx_message, c.mint_secret); } catch (e) { await q(`update coins set status='dropped' where id=$1`, id); throw fail(400, `The launch didn't go through: ${e.message.slice(0, 160)}`); }
     await q('update coins set launch_sig=$2 where id=$1', id, sig); settleLaunch(id, sig); return { id, sig };
+  },
+  // ---- the Studio before launch: pay the agent's fuel, build and shape the game, launch the coin when it is ready ----
+  'POST /api/studio': async (req, _, b) => {
+    const wallet = must(req); if (!launchesLive() || !hasKey()) throw fail(503, 'The Studio is not open yet.'); limit('l' + wallet, 6, 3600_000); limit('li' + ip(req), 12, 3600_000);
+    if (b.prep) throw fail(400, 'A prepared game launches straight away.'); const d = await readCoin(b, wallet), id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,hidden) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true)`, id, mint.address, mint.secret, d.name, d.ticker, d.prompt, d.world, d.ride, wallet, agent.address, agent.secret, d.image, d.x, d.telegram, d.worldIdea);
+    const { tx, message } = await fundTx({ creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message); return { id, tx, fuelSol: LAUNCH_SOL };
+  },
+  'POST /api/studio/:id': async (req, id, b) => {
+    const wallet = must(req), c = await one(`update coins set status='sending' where id=$1 and creator=$2 and status='draft' and hidden and mint_secret is not null returning *`, id, wallet); if (!c) throw fail(404, 'That Studio has already been opened or has expired.');
+    let sig; try { sig = await sendLaunch(b.tx, c.tx_message, null); } catch (e) { await q(`update coins set status='dropped' where id=$1`, id); throw fail(400, `The payment didn't go through: ${e.message.slice(0, 160)}`); }
+    await q('update coins set launch_sig=$2 where id=$1', id, sig); settleLaunch(id, sig); return { id, sig };
+  },
+  // games this wallet is still building in the Studio
+  'GET /api/mine': async req => { const w = must(req); return { drafts: (await q(`select ${COLS} from coins c where c.creator=$1 and ${DRAFT} and ${SHOWN} order by c.created desc limit 12`, w)).map(shape) }; },
+  // launching from the Studio: the name, ticker, picture and links can still change, then the launcher signs the Pump.fun create
+  'POST /api/coins/:id/golive': async (req, id, b) => {
+    const c = await own(req, id); if (!isDraft(c)) throw fail(409, 'This coin has already launched.'); if (!launchesLive()) throw fail(503, 'Launches are not open yet.'); if (!c.version) throw fail(409, 'Version 1 has to ship before the coin can launch.'); limit('g' + c.creator, 10, 3600_000);
+    const name = clean(b.name ?? c.name, 32, 'Name'), ticker = tickerOf(b.ticker ?? c.ticker), x = b.x === undefined ? c.x : social(b.x, 'x'), telegram = b.telegram === undefined ? c.telegram : social(b.telegram, 'telegram'), image = b.image ? picOf(b.image) : null;
+    if (name !== c.name || ticker !== c.ticker) { if (!hasKey()) throw fail(503, 'The agent is offline, so the name cannot be checked right now.'); const verdict = (await ask([{ role: 'user', content: screen(name, ticker, c.prompt, c.world_idea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different name.'); }
+    const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: c.mint, creator: c.creator, agent: c.agent, fuel: 0 });
+    await q('update coins set name=$2, ticker=$3, x=$4, telegram=$5, image=coalesce($6,image), tx_message=$7 where id=$1', id, name, ticker, x, telegram, image, message); return { tx, mint: c.mint };
+  },
+  'POST /api/coins/:id/golive-send': async (req, id, b) => {
+    const c = await own(req, id); if (!isDraft(c) || !c.tx_message || !c.version) throw fail(409, 'This coin has already launched.'); limit('g' + c.creator, 10, 3600_000);
+    let sig; try { sig = await sendLaunch(b.tx, c.tx_message, c.mint_secret); } catch (e) { throw fail(400, `The launch didn't go through: ${e.message.slice(0, 160)}`); }
+    goLive(id, sig); return { id, sig };
   },
   'POST /api/coins/:id/like': async (req, id) => { const w = must(req); limit('k' + w, 60, 60_000); const gone = await q('delete from likes where coin=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into likes(coin,wallet) select id,$2 from coins where id=$1 on conflict do nothing', id, w); return { liked: !gone.length }; },
   'POST /api/coins/:id/requests': async (req, id, b) => {
@@ -94,7 +127,7 @@ const api = {
   },
   // ---- the Studio: only the wallet that launched the coin gets in ----
   'GET /api/coins/:id/studio': async (req, id) => { const c = await own(req, id), last = c.version ? await one('select scene, plan from builds where coin=$1 and version=$2', id, c.version) : null;
-    return { chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasVideo(), sceneUsd: CLIP_USD() }; },
+    return { draft: isDraft(c), agent: c.agent, launchOpen: launchesLive(), chat: (await q('select role, body, created from chat where coin=$1 order by id desc limit 40', id)).reverse(), layout: layoutOf(c), live: liveOf(c), scene: last?.scene || '', plan: last?.plan || '', cutscenes: hasVideo(), sceneUsd: CLIP_USD() }; },
   'POST /api/coins/:id/chat': async (req, id, b) => { const c = await own(req, id); limit('c' + c.creator, 30, 600_000); if (!hasKey()) throw fail(503, 'The agent is offline right now.'); return chat(c, clean(b.message, 600, 'Your message'), b.picked); },
   'POST /api/coins/:id/layout': async (req, id, b) => { const c = await own(req, id); limit('y' + c.creator, 300, 600_000); if (!c.version) throw fail(409, 'There is no game to arrange yet.'); const ops = tidyLayout(b.ops);
     await q('update coins set layout=$2, layout_v=$3 where id=$1', id, ops.length ? JSON.stringify(ops) : null, ops.length ? c.version : null); return { saved: ops.length }; },
@@ -131,8 +164,13 @@ function tidyLayout(ops) {
 async function settleLaunch(id, sig) {
   try {
     const ok = await landed(sig); if (!ok) return void (ok === false && await q(`update coins set status='dropped' where id=$1`, id));
-    const usd = LAUNCH_SOL * await solPrice(); const [c] = await q(`update coins set status='queued', mint_secret=null, balance_usd=$2 where id=$1 and status='sending' returning *`, id, usd); if (c) await log(id, 'launch', c.prompt);
+    const usd = LAUNCH_SOL * await solPrice(); // a Studio opened before launch keeps its coin address unsigned and unannounced until its launcher launches it
+    const [c] = await q(`update coins set status='queued', mint_secret=case when hidden then mint_secret else null end, balance_usd=$2 where id=$1 and status='sending' returning *`, id, usd); if (c && !c.hidden) await log(id, 'launch', c.prompt);
   } catch (e) { console.error('launch', id, e.message); }
+}
+// The coin made in the Studio is on Pump.fun: show it. If the confirmation times out, the reveal loop does the same when the coin appears on chain.
+async function goLive(id, sig) {
+  try { if (!await landed(sig)) return; const [c] = await q(`update coins set hidden=false, mint_secret=null, launch_sig=$2, created=now() where id=$1 and hidden returning prompt`, id, sig); if (c) await log(id, 'launch', c.prompt); } catch (e) { console.error('golive', id, e.message); }
 }
 // launches that were mid-flight when the server stopped, or whose confirmation timed out
 setInterval(async () => { try { for (const c of await q(`select id,launch_sig from coins where status='sending' and launch_sig is not null and created<now()-interval '3 minutes'`)) { const ok = await landed(c.launch_sig, 1); if (ok) await settleLaunch(c.id, c.launch_sig); else if (ok === false || (await one(`select created<now()-interval '15 minutes' old from coins where id=$1`, c.id)).old) await q(`update coins set status='dropped' where id=$1`, c.id); } } catch (e) { console.error('recheck', e.message); } }, 60_000).unref();
