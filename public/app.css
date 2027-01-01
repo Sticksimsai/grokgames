@@ -102,3 +102,4 @@ body.menu{overflow:hidden}body.menu .nav{background:none;backdrop-filter:none;tr
 .st-cut{width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--line)}.st-none{color:var(--mute)}.st-side .btn{justify-self:start}.st-bar{display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:18px var(--pad);border-bottom:1px solid var(--line)}
 @media(max-width:900px){.studio{grid-template-columns:minmax(0,1fr);padding-top:90px}}
 @media(prefers-reduced-motion:reduce){.st-b.wait::after{animation:none;width:1.2em}}
+.how{min-height:62dvh;padding:clamp(130px,20vh,200px) var(--pad) 80px;display:grid;gap:20px;align-content:start;justify-items:start}.how p{max-width:56ch;color:#dcdddf;font-size:18px}
