@@ -157,4 +157,26 @@ def own(path):
     for e in range(1, 4): m.add(t + .3 + e * .5, kick(.6), rev=.03); m.add(t + .55 + (e - 1) * .5, hat(.5, .04), pan=.3, rev=.05); m.add(t + .3 + e * .5, bass(N(roots[i]), .2, .6, 1.5), rev=0)
     m.add(t + 1.3, clap(.8), rev=.3)
   m.add(8.55, riser(.45, .5), rev=.3); endcard(m, 9.0, 18); m.out(path, .4)
-dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own)[sys.argv[1]](sys.argv[2])
+def studio(path):
+  m = Mix(13); m.add(.07, thud(1.1, 80), rev=.45); m.add(1.0, whoosh(.4, 300, 6000, .9), rev=.3); m.add(1.3, pad([N('D3'), N('A3'), N('D4'), N('F#4')], 8.6, .8), rev=.5)
+  cuts = [1.0, 3.0, 5.0, 6.67, 8.67]; notes = ['D2', 'B1', 'G1', 'A1', 'D2']
+  for i, t in enumerate(cuts): m.add(t, kick(1), rev=.04); m.add(t, bass(N(notes[i]), .6, .9, 1.8), rev=.05); m.add(t + .3, bell(N(['F#4', 'D4', 'B4', 'E5', 'A5'][i]), .7, .9), pan=.3, rev=.6)
+  for i in range(30): m.add(1.25 + i * .25, hat(.28 + .2 * (i % 2), .03), pan=.35 * (-1) ** i, rev=.05)
+  m.add(3.0, whoosh(.32, 500, 7000, .8), pan=.3, rev=.3); m.add(3.75, np.concatenate([tick(1.2) for _ in range(6)]), rev=.1); m.add(5.37, click(), rev=.2); m.add(5.5, bell(N('A5'), .4, 1), rev=.6)
+  m.add(6.67, whoosh(.35, 300, 4000, .8), rev=.3)
+  for i in range(20): m.add(6.9 + i * .03, tick(.6), pan=-.3, rev=.04)
+  m.add(7.5, bell(N('D5'), .5, 1), pan=.4, rev=.6); m.add(8.2, riser(.47, .5), rev=.3); m.add(8.67, impact(.8, 1.2), rev=.5); m.add(9.55, riser(.45, .45), rev=.3)
+  endcard(m, 10.0, 21); m.out(path, .4)
+def launch(path):
+  m = Mix(12); m.add(.07, thud(1.1, 75), rev=.45); m.add(.37, thud(1.2, 100), rev=.45); m.add(.8, whoosh(.35, 400, 8000, .8, True), rev=.3)
+  cuts = [.87, 2.87, 5.0, 6.8]; notes = ['C2', 'D#2', 'F2', 'G2']
+  for i, t in enumerate(cuts):
+    m.add(t, kick(1), rev=.04); m.add(t, bass(N(notes[i]), .5, .9, 2), rev=.05); m.add(t + .5, clap(.7), rev=.3)
+    for e in range(8): m.add(t + e * .22, hat(.3 + .25 * (e % 2), .03), pan=.3 * (-1) ** e, rev=.05)
+  for i in range(34): m.add(1.1 + i * .03, tick(.6), pan=-.3, rev=.04)
+  m.add(3.5, click(), rev=.2); m.add(3.6, bell(N('G4'), .5, 1), rev=.6)
+  for i in range(22): m.add(3.8 + i * .03, tick(.6), pan=-.2, rev=.04)
+  m.add(5.3, bell(N('C5'), .5, .9), pan=.3, rev=.6); m.add(6.8, riser(.6, .6), rev=.3); m.add(7.4, click(), rev=.2); m.add(7.87, impact(1.1, 1.6), rev=.5)
+  for f in ['C4', 'E4', 'G4', 'C5']: m.add(7.87, bell(N(f), 1, .8), rev=.6)
+  endcard(m, 9.0, 23); m.out(path, .4)
+dict(main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch)[sys.argv[1]](sys.argv[2])

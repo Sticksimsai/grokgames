@@ -241,7 +241,39 @@ function stillStudio() { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); dots(3, '
   const oy = Y + Hd - 172; line(X + split, oy, X + Wd, oy); text('Opening cutscene', 20, cx, oy + 38, { w: 400, f: MONO, ls: 0, a: .6 }); x.save(); x.beginPath(); x.rect(cx, oy + 54, 176, 99); x.clip(); x.translate(cx, oy + 54); x.scale(176 / W, 176 / W); foot(F('v2', 30)); x.restore(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(cx, oy + 54, 176, 99); x.beginPath(); x.moveTo(cx + 78, oy + 86); x.lineTo(cx + 78, oy + 122); x.lineTo(cx + 106, oy + 104); x.closePath(); x.fillStyle = '#fff'; x.fill();
   text('Plays before', 23, cx + 198, oy + 96, { w: 400, ls: 0 }); text('the game', 23, cx + 198, oy + 126, { w: 400, ls: 0 }); x.fillStyle = '#fff'; x.fillRect(cx + cw - 132, oy + 84, 132, 44); text('Refilm', 22, cx + cw - 66, oy + 114, { color: '#000', align: 'center', ls: 0 });
   text('Preview of what we are building. Not live yet.', 20, 90, 1004, { w: 400, f: MONO, ls: 0, a: .45 }); mark(1486, 1024, 50, '#fff'); text('GROK GAMES STUDIOS', 20, 1522, 1031, { ls: .16 }); }
-const FILMS = { main: [main, 630], teaser: [teaser, 288], worlds: [worlds, 270], fuel: [fuel, 300], votes: [votes, 330], expand: [expand, 358], own: [own, 360], code: [code, 350], 'still-versions': [stillVersions, 1], 'still-diff': [stillDiff, 1], 'still-code': [stillCode, 1], 'still-mars': [stillMars, 1], 'still-own': [stillOwn, 1], 'still-player': [stillPlayer, 1], 'still-stats': [stillStats, 1], 'still-studio': [stillStudio, 1] }, FILM = { draw: (FILMS[WHICH] || FILMS.main)[0], frames: (FILMS[WHICH] || FILMS.main)[1] };
+// ---- films cut from real screenshots of the site (film/ui-shots.js takes them) ----
+function crop(im, [sx, sy, sw], a = 1) { if (!im.complete || !im.naturalWidth) return; x.save(); x.globalAlpha *= a; x.drawImage(im, sx, sy, sw, sw * 9 / 16, 0, 0, W, H); x.restore(); }
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], at = (c, ix, iy) => [(ix - c[0]) / c[2] * W, (iy - c[1]) / c[2] * W];
+function uiShot(n, s, e, { a, b, swap, from, to, cap, cur, inn }) { // one shot: screenshot a, crossfading to b at swap, with a slow move from crop `from` to crop `to`
+  const k = n - s, c = mix3(from, to, out(seg(k, 0, e - s))), p = seg(k, 0, 9), body = () => { crop(F('ui', a), c); if (b !== undefined) crop(F('ui', b), c, io(seg(k, swap, swap + 8))); };
+  if (inn === 'push' && p < 1) { x.save(); x.translate((1 - io(p)) * W, 0); body(); x.restore(); } else if (inn === 'rise' && p < 1) { x.save(); x.translate(0, (1 - io(p)) * H); body(); x.restore(); } else if (inn === 'punch' && p < 1) { x.save(); x.translate(W / 2, H / 2); x.scale(1.5 - .5 * out5(p), 1.5 - .5 * out5(p)); x.translate(-W / 2, -H / 2); x.globalAlpha = out(p); body(); x.restore(); } else if (inn === 'iris' && p < 1) { x.save(); x.beginPath(); x.arc(W / 2, H / 2, out5(p) * 1200, 0, 7); x.clip(); body(); x.restore(); } else body();
+  const g = x.createLinearGradient(0, 700, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.82)'); x.fillStyle = g; x.fillRect(0, 700, W, 380);
+  if (cur) { const q = io(seg(k, cur.t0, cur.t1)), A = at(c, ...cur.a), B = at(c, ...(cur.b || cur.a)), hit = cur.click !== undefined && k >= cur.click && k < cur.click + 4; cursor(lerp(A[0], B[0], q), lerp(A[1], B[1], q) + (hit ? 5 : 0)); if (cur.click !== undefined) { const r = seg(k, cur.click, cur.click + 12); if (r > 0 && r < 1) { x.strokeStyle = `rgba(255,255,255,${1 - r})`; x.lineWidth = 4; x.beginPath(); x.arc(B[0] + 8, B[1] + 14, 20 + r * 120, 0, 7); x.stroke(); } } }
+  if (cap) { const q = out5(seg(k, 4, 12)); text(cap, 84, 92, 1000, { a: q, dy: (1 - q) * 24, ls: -.03, shadow: .6 }); } tag();
+}
+function studioUi(n) {
+  const title = () => { lightCard(n); boxed('The Studio.', 250, 150, 610, n, 2); };
+  if (n < 30) return title();
+  if (n >= 300) { endCard(n, 300, 'Coming to every coin.', 378); flash(1 - seg(n, 300, 306)); return; }
+  const full = [110, 124, 2980], ed = [60, 150, 2150], chat = [1480, 120, 1680];
+  if (n < 90) { if (n < 40) { title(); wipe(seg(n, 30, 40), () => crop(F('ui', 0), full)); return; } return uiShot(n, 30, 90, { a: 0, from: full, to: [150, 150, 2860], cap: 'Open your game.' }); }
+  if (n < 150) return uiShot(n, 90, 150, { a: 1, b: 2, swap: 22, from: ed, to: [110, 170, 2050], cap: 'Drag things where you want them.', cur: { a: [1116, 650], b: [1496, 510], t0: 8, t1: 28 }, inn: 'push' });
+  if (n < 200) return uiShot(n, 150, 200, { a: 2, b: 3, swap: 14, from: [110, 170, 2050], to: [160, 190, 1960], cap: 'Add what is missing.', cur: { a: [1900, 1330], b: [1276, 1296], t0: 0, t1: 10, click: 11 } });
+  if (n < 260) return uiShot(n, 200, 260, { a: 4, b: 5, swap: 24, from: chat, to: [1500, 140, 1640], cap: 'Tell the agent what to change.', inn: 'rise' });
+  return uiShot(n, 260, 300, { a: 6, from: ed, to: [120, 180, 2030], cap: 'Then play it.', inn: 'punch' });
+}
+function launchUi(n) {
+  const intro = () => { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); dots(n, '#fff', 41); slam('From idea', 240, 110, 450, n, 2, { ls: -.04 }); slam('to coin.', 240, 110, 720, n, 11, { ls: -.04 }); };
+  if (n < 26) return intro();
+  if (n >= 270) { endCard(n, 270, 'One sentence is enough.', 346); flash(1 - seg(n, 270, 276)); return; }
+  const form = [40, 400, 2300], pick = [40, 760, 2300], card = [1760, 0, 1440];
+  if (n < 86) return uiShot(n, 26, 86, { a: 10, b: 11, swap: 14, from: form, to: [60, 420, 2200], cap: 'Say what the game is.', inn: 'iris' });
+  if (n < 150) return uiShot(n, 86, 150, { a: 11, b: 12, swap: 22, from: pick, to: [60, 790, 2200], cap: 'Pick a world, or describe your own.', cur: { a: [1500, 1700], b: [2470, 1290], t0: 4, t1: 18, click: 19 }, inn: 'rise' });
+  if (n < 204) return uiShot(n, 150, 204, { a: 13, from: card, to: [1790, 20, 1380], cap: 'Name the coin.', inn: 'push' });
+  if (n < 236) { uiShot(n, 204, 236, { a: 13, from: [1790, 20, 1380], to: [1820, 700, 1380], cap: 'Launch.', cur: { a: [2200, 1000], b: [2500, 1350], t0: 2, t1: 16, click: 18 } }); flash(seg(n, 230, 236) ** 2); return; }
+  const k = n - 236; foot(F('v0', 10 + k), { s: 1.12 - .12 * out5(seg(k, 0, 12)) }); flash(1 - seg(k, 0, 6)); const g = x.createLinearGradient(0, 620, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.65)'); x.fillStyle = g; x.fillRect(0, 620, W, 460); caption('Grok builds it.', n, 240, 270); tag();
+}
+const FILMS = { main: [main, 630], teaser: [teaser, 288], worlds: [worlds, 270], fuel: [fuel, 300], votes: [votes, 330], expand: [expand, 358], own: [own, 360], studio: [studioUi, 390], launch: [launchUi, 360], code: [code, 350], 'still-versions': [stillVersions, 1], 'still-diff': [stillDiff, 1], 'still-code': [stillCode, 1], 'still-mars': [stillMars, 1], 'still-own': [stillOwn, 1], 'still-player': [stillPlayer, 1], 'still-stats': [stillStats, 1], 'still-studio': [stillStudio, 1] }, FILM = { draw: (FILMS[WHICH] || FILMS.main)[0], frames: (FILMS[WHICH] || FILMS.main)[1] };
 window.frames = FILM.frames;
 window.renderFrame = async n => { for (let pass = 0; pass < 2; pass++) { needs = []; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.filter = 'none'; x.globalCompositeOperation = 'source-over'; FILM.draw(n); if (!pass) await Promise.all(needs); } return c.toDataURL('image/jpeg', .92); };
 window.ready = Promise.all([new FontFace('Barlow', 'url(/fonts/barlow-latin-700-normal.woff2)', { weight: '700' }).load(), new FontFace('Barlow', 'url(/fonts/barlow-latin-400-normal.woff2)', { weight: '400' }).load()]).then(fs => fs.forEach(f => document.fonts.add(f)));
