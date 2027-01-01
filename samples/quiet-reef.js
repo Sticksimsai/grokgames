@@ -1,0 +1,10 @@
+boot({ title: 'Quiet Reef', world: 'reef', unit: 'pearls', hint: 'Collect pearls. The eels hear your boost, so go easy on Space.' }, g => {
+  const s = g.add(g.models.ship('#ffd34f'), 0, 12, 0); g.drive(s, { speed: 19, turn: 1.8 }); g.chase(s, { dist: 9, height: 2.8 }); g.health = 100; g.score = 0;
+  const pearls = Array.from({ length: 16 }, () => { const p = g.spot(18, 110), m = g.add(new g.THREE.Mesh(new g.THREE.SphereGeometry(.8, 20, 14), new g.THREE.MeshStandardMaterial({ color: '#fff', emissive: '#bdefff', emissiveIntensity: 1.3, roughness: .1 })), p.x, p.y + 3 + Math.random() * 6, p.z); return m; });
+  const eels = Array.from({ length: 5 }, (_, n) => { const p = g.spot(45, 110), seg = Array.from({ length: 11 }, (_, i) => g.add(new g.THREE.Mesh(new g.THREE.SphereGeometry(1.1 - i * .085, 10, 8), new g.THREE.MeshStandardMaterial({ color: '#14323d', emissive: '#37ffc8', emissiveIntensity: i % 2 ? .9 : .05 })), p.x, p.y + 8, p.z)); return { seg, a: n * 1.3 }; }); let cd = 0;
+  g.tick((dt, t) => {
+    s.userData.step(dt); cd -= dt; const loud = g.input.boost; g.objective(loud ? 'They can hear you' : `${16 - g.score} pearls left`);
+    for (const p of pearls) if (p.parent && g.near(p, s, 3)) { g.remove(p); g.burst(p, '#d8f7ff', 20, 7); g.sound('pick'); if (++g.score === 16) g.win('Reef cleared.'); }
+    for (const e of eels) { const h = e.seg[0].position, d = h.distanceTo(s.position), hunt = d < (loud ? 75 : 17), to = s.position.clone().sub(h).normalize(); if (!hunt) { e.a += Math.sin(t * .5 + e.a) * dt; to.set(Math.cos(e.a), Math.sin(t) * .2, Math.sin(e.a)); } h.addScaledVector(to, dt * (hunt ? 15 : 6)); const fl = g.heightAt(h.x, h.z) + 2; h.y = Math.max(fl, Math.min(fl + 24, h.y)); g.collide(h, 1); for (let i = 1; i < e.seg.length; i++) { const a = e.seg[i - 1].position, b = e.seg[i].position, v = b.clone().sub(a); if (v.length() > .95) b.copy(a).addScaledVector(v.normalize(), .95); } if (d < 2.6 && cd < 0) { cd = 1.1; g.health -= 25; g.sound('hit'); g.burst(s, '#37ffc8', 18); } }
+  });
+});

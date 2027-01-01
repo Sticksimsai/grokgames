@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: hotfire
+    runtime: docker
+    plan: standard # Chromium play-tests need about 2 GB
+    healthCheckPath: /healthz
+    envVars:
+      - { key: DATABASE_URL, fromDatabase: { name: hotfire-db, property: connectionString } }
+      - { key: SESSION_SECRET, generateValue: true }
+      - { key: WALLET_SECRET, generateValue: true } # unlocks every agent wallet: back it up, never change it
+      - { key: XAI_API_KEY, sync: false }
+      - { key: SOLANA_RPC_URL, sync: false }
+      - { key: TREASURY_WALLET, sync: false }
+      - { key: LAUNCHES_LIVE, value: "false" }
+databases:
+  - name: hotfire-db
+    plan: basic-256mb

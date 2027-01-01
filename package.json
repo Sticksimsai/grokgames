@@ -1,0 +1,29 @@
+{
+  "name": "hotfire",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "preview": "node preview.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource/barlow": "^6.0.2",
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@pump-fun/pump-sdk": "^4.3.2",
+    "@solana/web3.js": "^1.99.0",
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
+    "bn.js": "^5.2.5",
+    "bs58": "^6.0.0",
+    "pg": "^8.23.1",
+    "puppeteer-core": "^26.3.0",
+    "three": "^0.187.0",
+    "tweetnacl": "^1.0.3"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

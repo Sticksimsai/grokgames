@@ -1,0 +1,57 @@
+[
+ {
+  "id": "dust-run",
+  "name": "Dust Run",
+  "ticker": "DUST",
+  "world": "mars",
+  "ride": "rover",
+  "prompt": "Mars rover game. Ten fuel cells scattered in the dunes, a storm rolling in, and you only get more time by grabbing the next cell.",
+  "note": "Dunes now throw the rover properly if you hit them flat out. Cells hand you 4 extra seconds.",
+  "poster": "posters/dust-run.jpg",
+  "game": "games/dust-run.html"
+ },
+ {
+  "id": "neon-toll",
+  "name": "Neon Toll",
+  "ticker": "TOLL",
+  "world": "neon",
+  "ride": "car",
+  "prompt": "Night racer in a neon city. Every gate buys you a few more seconds and the next one could be round any corner.",
+  "note": "Gates turn corners now. The time you get shrinks the longer your chain is.",
+  "poster": "posters/neon-toll.jpg",
+  "game": "games/neon-toll.html"
+ },
+ {
+  "id": "belt-sweep",
+  "name": "Belt Sweep",
+  "ticker": "BELT",
+  "world": "orbit",
+  "ride": "ship",
+  "prompt": "Space shooter in an asteroid belt above a planet. Waves of drones, rocks you can blow up, and your hull heals between waves.",
+  "note": "Waves get one drone bigger each time. Big rocks take more hits but pay the same.",
+  "poster": "posters/belt-sweep.jpg",
+  "game": "games/belt-sweep.html"
+ },
+ {
+  "id": "quiet-reef",
+  "name": "Quiet Reef",
+  "ticker": "REEF",
+  "world": "reef",
+  "ride": "ship",
+  "prompt": "Stealth game in a little yellow sub. Collect pearls while giant eels hunt by sound, so boosting is a risk.",
+  "note": "Eels can hear your boost from right across the reef. Go easy on Space.",
+  "poster": "posters/quiet-reef.jpg",
+  "game": "games/quiet-reef.html"
+ },
+ {
+  "id": "whiteout",
+  "name": "Whiteout",
+  "ticker": "WHITE",
+  "world": "ice",
+  "ride": "runner",
+  "prompt": "Survival on an ice moon. Drones keep coming out of the snow and all you have is a flare gun and a decent jump.",
+  "note": "Drones speed up the longer you last. Flares lock on if something is close.",
+  "poster": "posters/whiteout.jpg",
+  "game": "games/whiteout.html"
+ }
+]

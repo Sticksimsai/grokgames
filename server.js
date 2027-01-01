@@ -1,0 +1,128 @@
+import http from 'node:http';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import path from 'node:path';
+import nacl from 'tweetnacl';
+import bs58 from 'bs58';
+import { q, one } from './lib/db.js';
+import { composeGame } from './lib/compose.js';
+import { ask, hasKey, MODEL } from './lib/grok.js';
+import { screen } from './lib/prompts.js';
+import { startAgents, watch, log, drafts } from './lib/agent.js';
+import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
+
+const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
+const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit'], RIDES = ['rover', 'car', 'ship', 'runner'];
+const SAMPLES = JSON.parse(readFileSync(`${ROOT}/public/samples.json`, 'utf8'));
+const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+// ---- sessions: sign a short message with the wallet, get a token ----
+const mac = s => createHmac('sha256', SECRET).update(s).digest('base64url');
+const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const signIn = (wallet, at) => `Sign in to Hotfire\nWallet: ${wallet}\nTime: ${at}\nThis does not send a transaction.`;
+function who(req) { const [w, exp, m] = (req.headers.authorization || '').replace('Bearer ', '').split('.'); return m && +exp > Date.now() && same(m, mac(`${w}.${exp}`)) ? w : null; }
+const must = req => who(req) || (() => { throw fail(401, 'Connect your wallet first.'); })();
+
+// ---- rate limits, per wallet or per address ----
+const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.until < Date.now()) hits.delete(k); }, 60_000).unref();
+function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
+const ip = req => (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
+
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const SHOWN = `c.status not in ('draft','sending','dropped')`;
+const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null });
+const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
+const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
+
+const api = {
+  'GET /api/config': async () => ({ live: launchesLive() && hasKey(), model: MODEL, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null }),
+  'GET /api/feed': async () => {
+    const coins = (await q(`select ${COLS} from coins c where ${SHOWN} order by c.created desc limit 60`)).map(shape);
+    const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
+    return { coins, posts, samples: SAMPLES };
+  },
+  'GET /api/coins/:id': async (req, id) => {
+    const c = await one(`select ${COLS} from coins c where c.id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.');
+    const requests = await q(`select r.id,r.wallet,r.body,r.done,r.created,count(v.wallet)::int votes from requests r left join votes v on v.request=r.id where r.coin=$1 group by r.id order by (r.done is null) desc, votes desc, r.id desc limit 50`, id);
+    return { coin: shape(c), requests, events: await q('select id,kind,body,created from events where coin=$1 order by id desc limit 60', id), builds: await q('select version,note,cost,created from builds where coin=$1 order by version desc limit 30', id) };
+  },
+  'POST /api/session': async (req, _, b) => {
+    limit('s' + ip(req), 20, 60_000); const at = +b.at; if (!validKey(b.wallet) || Math.abs(Date.now() - at) > 5 * 60_000) throw fail(400, 'That sign-in expired. Try again.');
+    let ok = false; try { ok = nacl.sign.detached.verify(Buffer.from(signIn(b.wallet, at)), Buffer.from(b.signature, 'base64'), bs58.decode(b.wallet)); } catch {} if (!ok) throw fail(401, "The signature doesn't match.");
+    const exp = Date.now() + 7 * 864e5; return { token: `${b.wallet}.${exp}.${mac(`${b.wallet}.${exp}`)}` };
+  },
+  'POST /api/launch': async (req, _, b) => {
+    const wallet = must(req); if (!launchesLive() || !hasKey()) throw fail(503, 'Launches are not open yet.'); limit('l' + wallet, 6, 3600_000); limit('li' + ip(req), 12, 3600_000);
+    const name = clean(b.name, 32, 'Name'), ticker = clean(b.ticker, 10, 'Ticker').toUpperCase(), prompt = clean(b.prompt, 1500, 'Your idea');
+    if (!/^[A-Z0-9]{2,10}$/.test(ticker)) throw fail(400, 'Use 2 to 10 letters or numbers for the ticker.'); if (prompt.length < 20) throw fail(400, 'Tell the agent a bit more about the game.');
+    if (!WORLDS.includes(b.world) || !RIDES.includes(b.ride)) throw fail(400, 'Pick a world and a player.');
+    const pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(b.image || ''); if (!pic || pic[1].length > 900_000) throw fail(400, 'Add a picture under 600 KB.');
+    if (Buffer.from(pic[1], 'base64').readUInt16BE(0) !== 0xffd8) throw fail(400, 'That picture is not a JPEG.');
+    const verdict = (await ask([{ role: 'user', content: screen(name, ticker, prompt) }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
+    const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1]);
+    const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
+    return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
+  },
+  'POST /api/launch/:id': async (req, id, b) => {
+    const wallet = must(req), c = await one(`update coins set status='sending' where id=$1 and creator=$2 and status='draft' returning *`, id, wallet); if (!c) throw fail(404, 'That launch has already been sent or has expired.');
+    let sig; try { sig = await sendLaunch(b.tx, c.tx_message, c.mint_secret); } catch (e) { await q(`update coins set status='dropped' where id=$1`, id); throw fail(400, `The launch didn't go through: ${e.message.slice(0, 160)}`); }
+    await q('update coins set launch_sig=$2 where id=$1', id, sig); settleLaunch(id, sig); return { id, sig };
+  },
+  'POST /api/coins/:id/like': async (req, id) => { const w = must(req); limit('k' + w, 60, 60_000); const gone = await q('delete from likes where coin=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into likes(coin,wallet) select id,$2 from coins where id=$1 on conflict do nothing', id, w); return { liked: !gone.length }; },
+  'POST /api/coins/:id/requests': async (req, id, b) => {
+    const w = must(req); limit('r' + w, 5, 600_000); const body = clean(b.body, 280, 'Your request'), c = await one(`select id from coins c where id=$1 and ${SHOWN}`, id); if (!c) throw fail(404, 'No coin here.');
+    const r = await one('insert into requests(coin,wallet,body) values($1,$2,$3) returning id,wallet,body,done,created', id, w, body); await q('insert into votes values($1,$2)', r.id, w); return { ...r, votes: 1 };
+  },
+  'POST /api/requests/:id/vote': async (req, id) => { const w = must(req); limit('v' + w, 60, 60_000); if (!/^\d{1,15}$/.test(id)) throw fail(400, 'No request here.'); const gone = await q('delete from votes where request=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into votes(request,wallet) select id,$2 from requests where id=$1 on conflict do nothing', id, w); return { voted: !gone.length }; },
+  'POST /api/coins/:id/play': async (req, id) => { const k = `p${id}${ip(req)}`; if (!hits.has(k)) { limit(k, 1, 600_000); await q('update coins set plays=plays+1 where id=$1', id); } return {}; },
+};
+async function settleLaunch(id, sig) {
+  try {
+    const ok = await landed(sig); if (!ok) return void (ok === false && await q(`update coins set status='dropped' where id=$1`, id));
+    const usd = LAUNCH_SOL * await solPrice(); const [c] = await q(`update coins set status='queued', mint_secret=null, balance_usd=$2 where id=$1 and status='sending' returning *`, id, usd); if (c) await log(id, 'launch', c.prompt);
+  } catch (e) { console.error('launch', id, e.message); }
+}
+// launches that were mid-flight when the server stopped, or whose confirmation timed out
+setInterval(async () => { try { for (const c of await q(`select id,launch_sig from coins where status='sending' and launch_sig is not null and created<now()-interval '3 minutes'`)) { const ok = await landed(c.launch_sig, 1); if (ok) await settleLaunch(c.id, c.launch_sig); else if (ok === false || (await one(`select created<now()-interval '15 minutes' old from coins where id=$1`, c.id)).old) await q(`update coins set status='dropped' where id=$1`, c.id); } } catch (e) { console.error('recheck', e.message); } }, 60_000).unref();
+
+// ---- games run with no access to the site, the wallet or the network ----
+const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${SITE} http://localhost:${PORT}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
+const SITE_CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`;
+const game = (res, code, title) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title)); };
+const sampleCode = Object.fromEntries(readdirSync(`${ROOT}/samples`).map(f => [f.slice(0, -3), readFileSync(`${ROOT}/samples/${f}`, 'utf8')]));
+const picture = (res, b64) => { if (!b64) throw fail(404, 'No picture.'); res.writeHead(200, { 'content-type': MIME.jpg, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }); res.end(Buffer.from(b64, 'base64')); };
+const json = (res, status, body) => { res.writeHead(status, { 'content-type': MIME.json, 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
+function file(req, res, root, rel, headers = {}) {
+  const f = path.resolve(root, '.' + path.posix.normalize('/' + rel)); if (!f.startsWith(path.resolve(root) + path.sep) || !existsSync(f) || !statSync(f).isFile()) throw fail(404, 'Not found.');
+  res.writeHead(200, { 'content-type': MIME[path.extname(f).slice(1)] || 'application/octet-stream', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', ...headers }); createReadStream(f).pipe(res);
+}
+async function readBody(req) { let s = '', n = 0; for await (const c of req) { if ((n += c.length) > 1_400_000) throw fail(413, 'That is too big.'); s += c; } try { const b = JSON.parse(s || '{}'); return b && typeof b === 'object' ? b : {}; } catch { throw fail(400, 'Bad request.'); } }
+
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, SITE), p = decodeURIComponent(url.pathname); let m;
+    if (p === '/healthz') return json(res, 200, { ok: true });
+    if ((m = /^\/api\/coins\/([0-9a-f]{12})\/stream$/.exec(p))) {
+      limit('e' + ip(req), 60, 60_000); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }); res.write(':ok\n\n');
+      const off = watch(m[1], (kind, d) => res.write(`event: ${kind}\ndata: ${JSON.stringify(d)}\n\n`)), beat = setInterval(() => res.write(':\n\n'), 25_000); return void req.on('close', () => { off(); clearInterval(beat); });
+    }
+    if (p.startsWith('/api/')) {
+      for (const route in api) { const [method, pat] = route.split(' '), r = new RegExp('^' + pat.replace(/:id/, '([\\w-]+)') + '$').exec(p); if (r && method === req.method) return json(res, 200, await api[route](req, r[1], method === 'POST' ? await readBody(req) : null)); }
+      throw fail(404, 'Not found.');
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Not allowed.');
+    if ((m = /^\/games\/([\w-]+)\.html$/.exec(p)) && sampleCode[m[1]]) return game(res, sampleCode[m[1]], m[1]);
+    if ((m = /^\/play\/([0-9a-f]{12})$/.exec(p))) { const b = await one(`select b.code,c.name from coins c join builds b on b.coin=c.id and b.version=c.version where c.id=$1 and ${SHOWN}`, m[1]); if (!b) throw fail(404, 'Nothing to play yet.'); return game(res, b.code, b.name); }
+    if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
+    if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
+    if ((m = /^\/poster\/([0-9a-f]{12})-\d+\.jpg$/.exec(p))) return picture(res, (await one('select poster from coins where id=$1', m[1]))?.poster?.split(',')[1]);
+    if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/#coin-${c.id}`, showName: true }); }
+    if (p === '/vendor/web3.js') return file(req, res, `${ROOT}/node_modules/@solana/web3.js/lib`, 'index.iife.min.js');
+    if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });
+    if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });
+    return file(req, res, `${ROOT}/public`, p === '/' ? 'index.html' : p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
+  } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
+}).listen(PORT, () => { console.log(`Hotfire on ${SITE}  model=${MODEL}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
