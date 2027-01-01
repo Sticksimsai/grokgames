@@ -20,7 +20,7 @@ const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || proc
 const SECRET = process.env.SESSION_SECRET || randomBytes(32).toString('hex'), ROOT = import.meta.dirname;
 const WORLDS = ['mars', 'neon', 'reef', 'ice', 'orbit', 'custom'], RIDES = ['rover', 'car', 'ship', 'runner'];
 const SAMPLES = JSON.parse(readFileSync(`${ROOT}/public/samples.json`, 'utf8'));
-const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp4: 'video/mp4' };
+const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', mp4: 'video/mp4', glb: 'model/gltf-binary', webp: 'image/webp' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // ---- sessions: sign a short message with the wallet, get a token ----
@@ -127,7 +127,9 @@ setInterval(async () => { try { for (const c of await q(`select id,launch_sig fr
 // ---- games run with no access to the site, the wallet or the network ----
 // The site can be reached on its own domain and on Render's. Games may load the kit from either.
 const ORIGINS = [...new Set([SITE, process.env.RENDER_EXTERNAL_URL, `http://localhost:${PORT}`].filter(Boolean))].join(' '), OLD_HOST = process.env.PUBLIC_URL && process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).host : null;
-const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${ORIGINS}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
+// games may fetch the site's own hosted art under /assets and nothing else
+const ART = ORIGINS.split(' ').map(o => `${o}/assets/`).join(' ');
+const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' ${ORIGINS}; style-src 'unsafe-inline'; font-src data:; img-src data: blob: ${ART}; media-src data: blob:; connect-src blob: ${ART}; form-action 'none'; base-uri 'none'`;
 const SITE_CSP = `default-src 'self'; media-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 const game = (res, code, title, extra = null) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title, '/vendor/three/', extra)); };
 const layoutOf = c => { try { return c.layout && c.layout_v === c.version ? JSON.parse(c.layout) : []; } catch { return []; } };
@@ -167,6 +169,7 @@ http.createServer(async (req, res) => {
     if ((m = /^\/cutscene\/([0-9a-f]{12})-(\d{1,6})\.mp4$/.exec(p))) { const dir = path.join(tmpdir(), 'ggs-cut'), f = `${m[1]}-${m[2]}.mp4`; if (!existsSync(path.join(dir, f))) { const c = await one(`select s.video from coins c join cutscenes s on s.coin=c.id where c.id=$1 and c.cutscene_v=$2 and ${SHOWN}`, m[1], +m[2]); if (!c?.video) throw fail(404, 'No cutscene.'); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, f), Buffer.from(c.video, 'base64')); } return file(req, res, dir, f, { 'content-security-policy': "default-src 'none'", 'cache-control': 'public, max-age=86400' }); }
     if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt,x,telegram from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/coin/${c.id}`, ...(c.x && { twitter: c.x }), ...(c.telegram && { telegram: c.telegram }), showName: true }); }
     if (p === '/vendor/web3.js') return file(req, res, `${ROOT}/node_modules/@solana/web3.js/lib`, 'index.iife.min.js');
+    if (/^\/assets\/[a-z0-9-]{1,40}\.(glb|jpg|png|webp)$/.test(p)) return file(req, res, `${ROOT}/assets`, p.slice('/assets'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=86400' });
     if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });
     if ((m = /^\/fonts\/((barlow(?:-condensed)?)-latin-\d00-normal\.woff2)$/.exec(p))) return file(req, res, `${ROOT}/node_modules/@fontsource/${m[2]}/files`, m[1], { 'cache-control': 'public, max-age=604800' });
     if (p === '/index.html') { res.writeHead(301, { location: '/' }); return res.end(); }

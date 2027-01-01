@@ -7,6 +7,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
 const WORLDS = {
   mars:  { top: '#4a2418', low: '#dd9058', sun: '#ffd9ae', sunPos: [-.62, .3, -.72], fog: [50, 340], ground: ['#7a3419', '#b55c31', '#d98a55'], amb: 1.1, sunI: 4.2, env: .55, hill: 9, dust: '#ffc59a' },
@@ -443,6 +446,7 @@ function boot(cfg, setup) {
     addEventListener('message', e => { const d = e.data || {}; if (d.ggs === 'edit') act(d.op, d); });
     addEventListener('keydown', e => { if (e.code === 'KeyR') act('rotate', { k: e.shiftKey ? -1 : 1 }); if (e.code === 'Equal' || e.code === 'NumpadAdd') act('scale', { k: 1 }); if (e.code === 'Minus' || e.code === 'NumpadSubtract') act('scale', { k: -1 }); if (e.code === 'Delete' || e.code === 'Backspace') act('delete'); if (e.code === 'Escape') act('drop'); if (e.code === 'KeyC') act('copy'); if (e.code === 'KeyF') act('focus'); });
   }
+  const ASSETS = typeof self.__ggs?.assets === 'string' ? self.__ggs.assets : '/assets/', gltfs = {};
   const labels = new Map(), veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:1'; document.body.append(veil);
   const ringGeo = new THREE.RingGeometry(.82, 1, 48).rotateX(-Math.PI / 2);
   const g = {
@@ -491,6 +495,12 @@ function boot(cfg, setup) {
     trail(o, c = '#9fe0ff', size = .5) { const last = new THREE.Vector3(NaN), k = col(c).multiplyScalar(2.2); live.push(() => { if (!o.parent) return false; if (!(last.distanceTo(o.position) < .7 * size + .35) && bits.length < 300) { last.copy(o.position); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: k, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); m.position.copy(o.position); m.position.y += .5; m.scale.setScalar(size); owned.add(m); bits.push({ m, s: size, life: .55, full: .55, v: new THREE.Vector3() }); } }); return o; },
     light(o, c = '#ffffff', power = 40, reach = 22) { if (lights >= 5) return o; lights++; const l = new THREE.PointLight(c, clamp(+power || 40, 1, 400) * .3, clamp(+reach || 22, 2, 80), 1.2); l.position.y = 3.2; o.add(l); return o; },
     flash(c = '#ffffff', k = .35) { veil.style.transition = 'none'; veil.style.background = hex(c, '#ffffff'); veil.style.opacity = String(clamp(+k || .35, 0, .8)); requestAnimationFrame(() => { veil.style.transition = 'opacity .45s'; veil.style.opacity = '0'; }); },
+    // prepared art: detailed models and pictures the site hosts under /assets. The group comes back at once and fills in when the file arrives.
+    asset(name, o = {}) { const holder = new THREE.Group(); holder.userData.model = 'asset:' + name; if (!/^[a-z0-9-]{1,40}$/.test(String(name))) return holder;
+      (gltfs[name] ||= new Promise((ok, no) => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.load(`${ASSETS}${name}.glb`, ok, undefined, no); })).then(gl => { const body = cloneRig(gl.scene), clips = gl.animations || []; if (clips.length) { body.traverse(n => { if (n.isSkinnedMesh) n.frustumCulled = false; }); }
+        const bb = new THREE.Box3().setFromObject(body), sz = bb.getSize(new THREE.Vector3()), k = o.height ? o.height / (sz.y || 1) : (o.size || 4) / (Math.max(sz.x, sz.y, sz.z) || 1), wrap = new THREE.Group(); body.position.set(-(bb.min.x + bb.max.x) / 2, o.center ? -(bb.min.y + bb.max.y) / 2 : -bb.min.y, -(bb.min.z + bb.max.z) / 2); wrap.add(body); wrap.scale.setScalar(k); wrap.rotation.y = num(o.turn, 0, -7, 7); body.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; if (n.material) n.material.envMapIntensity = 1.1; } }); holder.add(wrap); holder.userData.loaded = true;
+        if (clips.length) { const mx = new THREE.AnimationMixer(body), act = mx.clipAction(clips[0]); act.play(); holder.userData.pace = 1; live.push((tt, dt) => { if (!holder.parent) return false; mx.update(dt * (holder.userData.pace ?? 1)); }); } o.ready?.(holder); }).catch(() => { holder.userData.failed = true; o.fallback?.(holder); }); return holder; },
+    picture(name, data = false) { const t = new THREE.Texture(); if (!/^[a-z0-9-]{1,40}\.(jpg|png|webp)$/.test(String(name))) return t; new THREE.ImageLoader().setCrossOrigin('anonymous').load(ASSETS + name, im => { t.image = im; t.needsUpdate = true; }); if (!data) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; },
     objective: s => { $('.obj').textContent = s; },
     get score() { return score; }, set score(v) { score = v; $('.score').textContent = ''; $('.score').append(String(Math.round(v))); if (cfg.unit) { const s = document.createElement('small'); s.textContent = cfg.unit; $('.score').append(s); } },
     get health() { return hp; }, set health(v) { if (v < hp) { shake = Math.max(shake, .5); } hp = clamp(v, 0, 100); $('.hp').hidden = false; $('.hp i').style.width = hp + '%'; if (hp <= 0 && state === 'playing') g.lose('Hull gone.'); },
