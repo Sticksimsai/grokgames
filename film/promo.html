@@ -42,7 +42,7 @@ function promptUI(n, { say, typeA, typeB, moveA, click, bg }) {
 function endCard(n, at, line, fadeAt) {
   darkCard(n); const p = seg(n, at, at + 20); mark(W / 2, 318, 440, '#fff', p); text('GROK GAMES STUDIOS', 74, W / 2, 560, { align: 'center', ls: .16, a: out(seg(n, at + 8, at + 18)), dy: (1 - out(seg(n, at + 8, at + 18))) * 20 });
   const ch = Math.floor(seg(n, at + 18, at + 18 + line.length * 1.1) * line.length); text(line.slice(0, ch), 66, W / 2, 686, { align: 'center', w: 400, ls: -.01, a: .95 });
-  const q = out5(seg(n, at + 18 + line.length * 1.1 + 6, at + 18 + line.length * 1.1 + 16)); if (q > 0) { const pw = 580 * (.8 + .2 * q), ph = 104; x.save(); x.globalAlpha = q; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(W / 2 - pw / 2, 760, pw, ph, 52); x.fill(); x.restore(); text('@GrokGameStudios', 44, W / 2, 827, { color: '#000', align: 'center', ls: 0, a: q }); }
+  const q = out5(seg(n, at + 18 + line.length * 1.1 + 6, at + 18 + line.length * 1.1 + 16)); if (q > 0) { const pw = 580 * (.8 + .2 * q), ph = 104; x.save(); x.globalAlpha = q; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(W / 2 - pw / 2, 760, pw, ph, 52); x.fill(); x.restore(); text('@GGame_Studio', 44, W / 2, 827, { color: '#000', align: 'center', ls: 0, a: q }); }
   if (fadeAt) { x.save(); x.globalAlpha = seg(n, fadeAt, fadeAt + 12); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.restore(); }
 }
 // ---- films ----
