@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 R='/home/claude/grokgames'; MARK=open(R+'/public/mark.svg').read()
 # world, frame, x of the subject in the 1920-wide frame, caption
-SH=[('mars','/tmp/p/f/mars/110.jpg',1385,'Mars'),('neon','/tmp/p/f/neon/110.jpg',1500,'Neon city'),('orbit','/tmp/p/f/orbit/30.jpg',1560,'Orbit'),('reef','/tmp/p/f/reef/110.jpg',1330,'Deep reef'),('ice','/tmp/p/f/ice/110.jpg',1300,'Ice moon'),('meadow','/tmp/p/f/ban/2.jpg',1165,'Meadow')]
+SH=[('mars','/tmp/p/f/mars/110.jpg',1270,'Mars'),('neon','/tmp/p/f/neon/110.jpg',1500,'Neon city'),('orbit','/tmp/p/f/orbit/30.jpg',1560,'Orbit'),('reef','/tmp/p/f/reef/110.jpg',1330,'Deep reef'),('ice','/tmp/p/f/ice/110.jpg',1300,'Ice moon'),('meadow','/tmp/p/f/ban/2.jpg',1165,'Meadow')]
 def page(w,h,slab,lock):
   n=len(SH); x0=w*slab; area=w-x0; k=.13*h; pw=(area+k/2)/n; gap=w*.0028; sc=h*1.04/1080; iw=1920*sc; ps=''
   for i,(o,src,cx,cap) in enumerate(SH):
