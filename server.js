@@ -10,7 +10,7 @@ import { composeGame } from './lib/compose.js';
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film } from './lib/agent.js';
-import { hasHiggs, SCENE_USD } from './lib/higgs.js';
+import { hasHiggs, SCENE_USD, checkKey } from './lib/higgs.js';
 import { newWallet, launchTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
 
 const PORT = +(process.env.PORT || 3000), SITE = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -164,4 +164,5 @@ http.createServer(async (req, res) => {
     return file(req, res, `${ROOT}/public`, p, { 'content-security-policy': SITE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin' });
   } catch (e) { if (!e.status) console.error(req.method, req.url, e); if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Something broke on our side. Try again.' }); else res.end(); }
 }).listen(PORT, async () => { await refreshModel(true); console.log(`Grok Games Studios on ${SITE}  model=${current().id}  grok=${hasKey()}  launches=${launchesLive()}`); startAgents(`http://localhost:${PORT}`); });
+if (hasHiggs()) checkKey().then(r => console.log('higgsfield key:', r));
 process.on('SIGTERM', () => { setTimeout(() => process.exit(0), 3000).unref(); dropLead().catch(() => {}).finally(() => process.exit(0)); });
