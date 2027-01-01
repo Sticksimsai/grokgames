@@ -309,4 +309,22 @@ def doge(path):
   for k in range(6): t = 29.0 + k * .5; m.add(t, kick(.9), rev=.03); m.add(t, bass(N('D2') * 2, .3, .8, 1.6), rev=0); m.add(t + .25, hat(.5, .05), rev=.1)
   for j, f in enumerate(['D5', 'F#5', 'A5', 'D6']): m.add(29.8 + j * .18, bell(N(f), 1.2, .7), pan=.3 * (-1) ** j, rev=.7)
   m.add(32.0, impact(1, 2), rev=.6); m.add(32.5, bell(N('D5'), 1.5, .9), rev=.7); m.add(32.5, bell(N('A5'), 1.6, .6), rev=.7); m.out(path, 1.2)
-dict(doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def dogefast(path):
+  # 150 bpm, a beat every 12 frames: full beats for the long cuts, double time for the short ones, a roll for the strobe
+  m = Mix(12.8); b = .4; m.add(0, impact(1.2, 1.2), rev=.5)
+  for i in range(8):
+    t = i * b; m.add(t, kick(1), rev=.02); m.add(t, bass(N(['D1', 'D1', 'F1', 'C1'][i // 2]) * 2, b * .9, 1, 2.4), rev=0)
+    if i % 2: m.add(t, clap(.9), rev=.25)
+    for e in range(4): m.add(t + e * .1, hat(.3 if e % 2 else .5, .03), pan=.3 * (-1) ** e, rev=.05)
+    m.add(t - .06, whoosh(.1, 900, 9000, .5, True), rev=.2) if i else None
+  for i in range(16):
+    t = 3.2 + i * .2; m.add(t, kick(.95), rev=.02); m.add(t + .1, hat(.5, .03), pan=.3 * (-1) ** i, rev=.05)
+    if i % 2: m.add(t, clap(.8), rev=.2)
+    m.add(t, bass(N(['D1', 'F1', 'G1', 'A1'][i // 4]) * 2, .18, 1, 2.6), rev=0); m.add(t, pluck(N(['D5', 'F5', 'A5', 'D6', 'C6', 'A5', 'F5', 'A5'][i % 8]), .14, .9), pan=.4 * (-1) ** i, rev=.4)
+  for i in range(12): m.add(6.4 + i * .1, clap(.5 + i * .04), pan=.3 * (-1) ** i, rev=.15); m.add(6.4 + i * .1, tom(120 + i * 14, .5), rev=.1)
+  m.add(6.4, riser(1.2, 1.1), rev=.3); m.add(7.6, impact(1.6, 2.6), rev=.65)
+  for f in ['D3', 'A3', 'D4', 'F#4', 'A4']: m.add(8.4, bell(N(f), 1.8, .8), rev=.7)
+  m.add(8.4, impact(1.3, 2.2), rev=.6); m.add(8.4, pad([N('D2'), N('A2'), N('D3'), N('F#3'), N('A3')], 3.6, 1.2), rev=.7)
+  for k in range(6): m.add(8.4 + k * .4, kick(.8), rev=.03); m.add(8.6 + k * .4, hat(.5, .05), rev=.1)
+  m.add(11.0, impact(.9, 1.6), rev=.6); m.add(11.3, bell(N('D5'), 1.2, .9), rev=.7); m.out(path, .8)
+dict(dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
