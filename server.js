@@ -9,6 +9,9 @@ import { q, one, dropLead } from './lib/db.js';
 import { composeGame } from './lib/compose.js';
 import { liveOf, liveEmpty, tidyLive } from './lib/live.js';
 import { prepOf, mayPrep, prepToken, trailerOf } from './lib/prep.js';
+import { tidyMusic } from './lib/live.js';
+// a prepared game can bring its own soundtrack; it goes into the coin's live layer at launch, checked like any other
+const prepLive = p => { const music = p?.live?.music ? tidyMusic(p.live.music) : null; return music ? JSON.stringify({ items: {}, music, camera: { view: 'third', zoom: 1 }, levels: [] }) : null; };
 import { ask, hasKey, current, refreshModel } from './lib/grok.js';
 import { screen } from './lib/prompts.js';
 import { startAgents, watch, log, drafts, LIMITS, chat, film, makeItem, makeMusic } from './lib/agent.js';
@@ -73,7 +76,7 @@ const api = {
     const prep = b.prep ? prepOf(b.prep) : null; if (b.prep && (!prep || !mayPrep(wallet))) throw fail(403, 'That prepared game is not available to this wallet.');
     const verdict = prep ? 'OK' : (await ask([{ role: 'user', content: screen(name, ticker, prompt, worldIdea || '') }], { effort: 'low', max: 2000 })).text.trim(); if (!/^OK\b/.test(verdict)) throw fail(422, verdict.replace(/^NO:?\s*/, '').slice(0, 200) || 'Try a different idea.');
     const id = randomBytes(6).toString('hex'), agent = newWallet(), mint = newWallet();
-    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea, prep ? prep.key : null);
+    await q(`insert into coins(id,mint,mint_secret,name,ticker,prompt,world,ride,creator,agent,agent_secret,image,x,telegram,world_idea,prep,live) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, id, mint.address, mint.secret, name, ticker, prompt, b.world, b.ride, wallet, agent.address, agent.secret, pic[1], x, telegram, worldIdea, prep ? prep.key : null, prepLive(prep));
     const { tx, message } = await launchTx({ name, ticker, uri: `${SITE}/meta/${id}.json`, mint: mint.address, creator: wallet, agent: agent.address }); await q('update coins set tx_message=$2 where id=$1', id, message);
     return { id, tx, mint: mint.address, launchSol: LAUNCH_SOL };
   },
