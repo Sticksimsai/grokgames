@@ -236,4 +236,49 @@ def v2(path):
   m.add(11.3, riser(.7, .8), rev=.3); m.add(12.0, impact(1.3, 1.8), rev=.55)
   for f in ['A3', 'E4', 'A4', 'C5', 'E5']: m.add(12.0, bell(N(f), 1.3, .7), rev=.6)
   m.add(13.85, whoosh(.2, 500, 7000, .6), rev=.3); m.add(15.55, riser(.45, .6), rev=.3); endcard(m, 16.0, 34); m.out(path, .45)
-dict(v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+def cams(path):
+  # drum and bass at 180 bpm: a beat is 10 frames, so every cut lands on one
+  m = Mix(9.0); b = 1 / 3; m.add(.07, thud(1.2, 70), rev=.4); m.add(.43, thud(1.2, 92), rev=.4); m.add(.6, riser(.33, .6), rev=.3)
+  roots = ['F1', 'F1', 'G#1', 'D#1']
+  for i in range(int((6.8 - .933) / (b / 2))):
+    t = .933 + i * b / 2; k = i % 16
+    if k in (0, 10): m.add(t, kick(1), rev=.02)
+    if k in (4, 12): m.add(t, clap(.8), rev=.18)
+    m.add(t, hat(.35 if k % 2 else .55, .03), pan=.35 * (-1) ** i, rev=.04)
+    if k in (7, 9, 15): m.add(t, tom(140, .25), pan=-.3, rev=.1)
+    if k % 8 == 0: m.add(t, bass(N(roots[(i // 8) % 4]) * 2, b * 3.6, 1, 2.4), rev=0)
+    if i % 2 == 0 and t > 1.6: m.add(t, pluck(N(['C5', 'G#4', 'F5', 'D#5', 'C5', 'G5', 'F5', 'G#5'][(i // 2) % 8]), .16, .7), pan=.4 * (-1) ** (i // 2), rev=.4)
+  for t in (1.6, 2.267, 2.933): m.add(t - .1, whoosh(.14, 900, 9000, .6, True), rev=.25)
+  for i in range(4): m.add(4.933 + i / 6, glitch(.12, .6), pan=.4 * (-1) ** i, rev=.1)
+  m.add(5.3, riser(.3, .6), rev=.3); m.add(5.6, impact(1, 1.2), rev=.5); endcard(m, 6.8, 28); m.out(path, .4)
+def lvl(path):
+  # half-time at 70: space, an 808 that slides, and one drop on the finish line
+  m = Mix(7.9); m.add(0, pad([N('D2'), N('A2'), N('D3'), N('F3')], 2.0, 1.1), rev=.6)
+  for i in range(7): m.add(.1 + i * .24, blip(N('D5') * (1 + i * .02), .08, .35 + i * .05), pan=.5 * (-1) ** i, rev=.5)
+  for i in range(16): m.add(.2 + i * .1 * (1 - i * .018), hat(.25 + i * .02, .03), pan=.3, rev=.1)
+  m.add(.9, riser(.9, .9), rev=.35); m.add(1.8, impact(1.4, 2.2), rev=.6)
+  for f in ['D3', 'A3', 'D4', 'F4', 'A4']: m.add(1.8, bell(N(f), 1.6, .7), rev=.65)
+  for j, (t, f, d) in enumerate([(1.8, 'D1', .8), (2.66, 'D1', .4), (3.09, 'F1', .4), (3.51, 'C1', .8), (4.37, 'D1', .4), (4.8, 'A1', .6)]):
+    x = bass(N(f) * 2, d, 1.1, 2.6) * (1 + .0 * j); m.add(t, x, rev=0); m.add(t, kick(1), rev=.02)
+  for t in (2.23, 3.94, 5.2): m.add(t, clap(.9), rev=.3)
+  for i in range(int((5.66 - 1.8) / .107)): m.add(1.8 + i * .107, hat(.22 if i % 3 else .45, .025), pan=.4 * (-1) ** i, rev=.05)
+  for i, f in enumerate(['F5', 'D5', 'A4', 'D5', 'F5', 'A5', 'G5', 'F5']): m.add(2.66 + i * .43, pluck(N(f), .5, .8), pan=.3 * (-1) ** i, rev=.6)
+  endcard(m, 5.667, 25); m.out(path, .4)
+def prop(path):
+  # house at 124: four on the floor under the typing, stabs when the prop lands
+  m = Mix(8.8); b = 60 / 124; say = 41
+  for i in range(say): m.add(.2 + i * (2.0 / say), tick(.7), pan=rng.uniform(-.5, -.1), rev=.04)
+  for i in range(int(6.4 / b)):
+    t = .03 + i * b; m.add(t, kick(.8 if t < 2.8 else 1), rev=.02)
+    if t >= .9: m.add(t + b / 2, hat(.55, .06), rev=.1)
+    if i % 2 and t >= 1.9: m.add(t, clap(.6), rev=.25)
+    if t >= 2.8:
+      r = ['A1', 'A1', 'F1', 'G1'][(i // 2) % 4]
+      for e in (0, .75): m.add(t + e * b / 1, bass(N(r) * 2, b * .45, .8, 1.8), rev=0) if e == 0 else m.add(t + b * .75, bass(N(r) * 4, b * .2, .6, 1.8), rev=0)
+      if i % 2 == 0: ch = [['A3', 'C4', 'E4', 'G4'], ['F3', 'A3', 'C4', 'E4']][(i // 4) % 2]; [m.add(t + b * .5, pluck(N(f) * 2, .3, .9), pan=.3, rev=.55) for f in ch]; [m.add(t + b * 1.25, pluck(N(f) * 2, .22, .7), pan=-.3, rev=.55) for f in ch]
+  m.add(2.47, click(), rev=.2); m.add(2.55, riser(.25, .5), rev=.3); m.add(2.8, impact(1, 1.3), rev=.5)
+  for j, f in enumerate(['A4', 'C5', 'E5', 'G5']): m.add(2.82 + j * .05, bell(N(f), .8, .8), pan=.3, rev=.6)
+  m.add(3.2, whoosh(.5, 300, 5000, .7), rev=.3)
+  for j in range(5): m.add(4.45 + j * .32, blip(N('E5') * 2 ** (j / 12), .07, .6), pan=.4 * (-1) ** j, rev=.4)
+  m.add(6.3, riser(.37, .6), rev=.3); endcard(m, 6.667, 22); m.out(path, .4)
+dict(cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
