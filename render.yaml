@@ -1,5 +1,6 @@
 # After the first deploy, add these on the service's Environment page (kept out of this file so a sync never overwrites them):
 # OPENROUTER_API_KEY, SOLANA_RPC_URL, TREASURY_WALLET, and LAUNCHES_LIVE=true when you are ready.
+# For opening cutscenes, also add HIGGSFIELD_KEY_ID and HIGGSFIELD_KEY_SECRET from the Higgsfield API console.
 services:
   - type: web
     name: grok-games-studios

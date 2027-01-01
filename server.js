@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import nacl from 'tweetnacl';
@@ -30,9 +31,9 @@ const hits = new Map(); setInterval(() => { for (const [k, v] of hits) if (v.unt
 function limit(k, max, ms) { const h = hits.get(k); if (!h || h.until < Date.now()) return void hits.set(k, { n: 1, until: Date.now() + ms }); if (++h.n > max) throw fail(429, 'Slow down a second, then try again.'); }
 const ip = req => req.headers['cf-connecting-ip'] || (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
 
-const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
+const COLS = `c.id,c.mint,c.name,c.ticker,c.prompt,c.world,c.ride,c.creator,c.agent,c.status,c.version,c.spent_usd,c.fees_usd,c.balance_usd,c.plays,c.created,c.launch_sig,c.x,c.telegram,c.world_idea,c.cutscene_v,(c.poster is not null) has_poster,(select count(*)::int from likes l where l.coin=c.id) likes,(select count(*)::int from requests r where r.coin=c.id) requests`;
 const SHOWN = `c.status not in ('draft','sending','dropped')`;
-const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null });
+const shape = c => ({ ...c, image: `/img/${c.id}.jpg`, poster: c.has_poster ? `/poster/${c.id}-${c.version}.jpg` : null, cutscene: c.cutscene_v ? `/cutscene/${c.id}-${c.cutscene_v}.mp4` : null });
 const unsafe = s => /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s);
 const clean = (v, max, name) => { const s = String(v ?? '').trim(); if (!s) throw fail(400, `${name} is empty.`); if (s.length > max) throw fail(400, `${name} is over ${max} characters.`); if (unsafe(s)) throw fail(400, `${name} has characters we can't use.`); return s; };
 
@@ -97,7 +98,7 @@ setInterval(async () => { try { for (const c of await q(`select id,launch_sig fr
 // The site can be reached on its own domain and on Render's. Games may load the kit from either.
 const ORIGINS = [...new Set([SITE, process.env.RENDER_EXTERNAL_URL, `http://localhost:${PORT}`].filter(Boolean))].join(' '), OLD_HOST = process.env.PUBLIC_URL && process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).host : null;
 const GAME_CSP = `sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' ${ORIGINS}; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`;
-const SITE_CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
+const SITE_CSP = `default-src 'self'; media-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' https://dexscreener.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
 const game = (res, code, title) => { res.writeHead(200, { 'content-type': MIME.html, 'content-security-policy': GAME_CSP, 'cache-control': 'public, max-age=60' }); res.end(composeGame(code, title)); };
 const page = readFileSync(`${ROOT}/public/index.html`, 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8"><base href="/">').replaceAll('content="share.jpg"', `content="${SITE}/share.jpg"`);
 const sampleCode = Object.fromEntries(readdirSync(`${ROOT}/samples`).map(f => [f.slice(0, -3), readFileSync(`${ROOT}/samples/${f}`, 'utf8')]));
@@ -131,6 +132,7 @@ http.createServer(async (req, res) => {
     if ((m = /^\/draft\/([0-9a-f]{12})$/.exec(p))) { const d = drafts.get(m[1]); if (!d || !/^(::1|::ffff:127|127)/.test(req.socket.remoteAddress) || req.headers['x-forwarded-for']) throw fail(404, 'Not found.'); return game(res, d.code, d.title); }
     if ((m = /^\/img\/([0-9a-f]{12})\.jpg$/.exec(p))) return picture(res, (await one('select image from coins where id=$1', m[1]))?.image);
     if ((m = /^\/poster\/([0-9a-f]{12})-\d+\.jpg$/.exec(p))) return picture(res, (await one('select poster from coins where id=$1', m[1]))?.poster?.split(',')[1]);
+    if ((m = /^\/cutscene\/([0-9a-f]{12})-(\d{1,6})\.mp4$/.exec(p))) { const dir = path.join(tmpdir(), 'ggs-cut'), f = `${m[1]}-${m[2]}.mp4`; if (!existsSync(path.join(dir, f))) { const c = await one(`select s.video from coins c join cutscenes s on s.coin=c.id where c.id=$1 and c.cutscene_v=$2 and ${SHOWN}`, m[1], +m[2]); if (!c?.video) throw fail(404, 'No cutscene.'); mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, f), Buffer.from(c.video, 'base64')); } return file(req, res, dir, f, { 'content-security-policy': "default-src 'none'", 'cache-control': 'public, max-age=86400' }); }
     if ((m = /^\/meta\/([0-9a-f]{12})\.json$/.exec(p))) { const c = await one('select id,name,ticker,prompt,x,telegram from coins where id=$1', m[1]); if (!c) throw fail(404, 'Not found.'); res.setHeader('access-control-allow-origin', '*'); return json(res, 200, { name: c.name, symbol: c.ticker, description: c.prompt, image: `${SITE}/img/${c.id}.jpg`, website: `${SITE}/coin/${c.id}`, ...(c.x && { twitter: c.x }), ...(c.telegram && { telegram: c.telegram }), showName: true }); }
     if (p === '/vendor/web3.js') return file(req, res, `${ROOT}/node_modules/@solana/web3.js/lib`, 'index.iife.min.js');
     if (/^\/vendor\/three\/(build|examples\/jsm)\//.test(p)) return file(req, res, `${ROOT}/node_modules/three`, p.slice('/vendor/three'.length), { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=604800' });

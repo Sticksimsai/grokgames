@@ -50,3 +50,16 @@ test('updates: the agent carries its own plan forward, rotates focus, and builds
   const p = update({ version: 3, prompt: 'rovers' }, 'boot()', null, 'give the drones a boss'); assert.match(p, /give the drones a boss/); assert.match(p, new RegExp(focusOf(3)[0]));
   assert.ok(waitMinutes(30) < waitMinutes(10) && waitMinutes(10) < waitMinutes(4) && waitMinutes(4) < waitMinutes(1));
 });
+
+test('cutscene: submits to Higgsfield, polls, downloads the MP4, and refuses a status link on another host', async () => {
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(4000)]); let polls = 0, seen = null, evil = false;
+  const srv = http.createServer((req, res) => { const base = `http://127.0.0.1:${srv.address().port}`; let body = ''; req.on('data', d => body += d); req.on('end', () => {
+    if (req.method === 'POST') { seen = { auth: req.headers.authorization, key: req.headers['idempotency-key'], body: JSON.parse(body), path: req.url }; return res.end(JSON.stringify({ status: 'queued', request_id: 'r1', status_url: evil ? 'http://example.invalid/requests/r1/status' : `${base}/requests/r1/status` })); }
+    if (req.url === '/requests/r1/status') return res.end(JSON.stringify(++polls < 3 ? { status: 'in_progress' } : { status: 'completed', video: { url: `${base}/out.mp4` } }));
+    res.end(mp4); }); }); await new Promise(r => srv.listen(0, r));
+  Object.assign(process.env, { HIGGSFIELD_BASE: `http://127.0.0.1:${srv.address().port}`, HIGGSFIELD_KEY_ID: 'id', HIGGSFIELD_KEY_SECRET: 'sec', HIGGSFIELD_POLL_MS: '5' });
+  const { cutscene, hasHiggs, SCENE_USD } = await import('../lib/higgs.js'); assert.ok(hasHiggs());
+  const buf = await cutscene('A rover crests a dune at dusk.', 'abc-1'); assert.equal(buf.length, mp4.length); assert.equal(seen.auth, 'Key id:sec'); assert.equal(seen.key, 'abc-1'); assert.equal(seen.body.duration, 5); assert.equal(seen.path, '/meta/muse-video-2.0/text-to-video'); assert.ok(SCENE_USD > 0 && SCENE_USD < 2);
+  evil = true; await assert.rejects(cutscene('x', 'abc-2'), /another host/); srv.close();
+  const { readReply } = await import('../lib/agent.js'); assert.equal(readReply('NOTE: a\nNEXT: b\nSCENE: A rover crests a dune.\n```js\n' + 'x'.repeat(300) + '\n```').scene, 'A rover crests a dune.');
+});
