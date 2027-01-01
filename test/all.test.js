@@ -72,3 +72,20 @@ test('studio: chat replies split into talk and a build order, and a hand-made la
   assert.match(note, /rover that is number 1/); assert.match(note, /remove the cell that is number 4/); assert.match(note, /add a gate colored #ff5ad0/); assert.equal(layoutNote([]), '');
   assert.match(update({ version: 2, prompt: 'x', devAsked: true }, 'boot()', 'faster drones', null, note), /comes from the launcher/);
 });
+
+test('studio v2: items, music and levels are checked before they are stored, and chat lines turn into instant actions', async () => {
+  const { tidyItem, tidyMusic, tidyLive, readJson, liveOf, liveEmpty, liveNote } = await import('../lib/live.js'), { readChat } = await import('../lib/agent.js');
+  const item = tidyItem(readJson('```json\n{"name":"Health <b>pack","parts":[{"shape":"box","size":[1,1,1],"at":[0,0.5,0],"color":"#FF0000","look":"glow"},{"shape":"blob","size":[9999,1,"x"],"color":"red"}],"spin":9000,"does":"heal","amount":500,"light":"javascript:1"}\n```'));
+  assert.equal(item.name, 'Health bpack'); assert.equal(item.parts.length, 2); assert.equal(item.parts[1].shape, 'box'); assert.deepEqual(item.parts[1].size, [1, 1, 1]); assert.equal(item.parts[1].color, '#b8bcc4'); assert.equal(item.spin, 360); assert.equal(item.amount, 100); assert.equal(item.light, null);
+  assert.equal(tidyItem({ parts: [] }), null); assert.equal(tidyItem(readJson('no json here')), null);
+  const m = tidyMusic({ bpm: 999, root: 45, scale: 'jazz', kick: 'x...x...x...x...zzzz', bass: [0, null, 3, 'a'], lead: [], pad: [0, 5] }); assert.equal(m.bpm, 180); assert.equal(m.scale, 'minor'); assert.equal(m.kick.length, 16); assert.equal(m.bass.length, 16); assert.equal(m.bass[3], null); assert.equal(m.lead.length, 32); assert.equal(tidyMusic({}), null);
+  const old = { items: { 'health-pack': item }, music: m, camera: { view: 'third', zoom: 1 }, levels: [] };
+  const live = tidyLive(old, { camera: { view: 'first', zoom: 9, fov: 10 }, levels: [{ name: 'Canyon', adds: [{ add: 'x:health-pack', p: [1, 2, 3], r: 0, s: 1 }, { add: 'finish', p: [0, 0, -50] }] }, { adds: [] }] });
+  assert.deepEqual(live.camera, { view: 'first', zoom: 3, fov: 40 }); assert.equal(live.levels[1].name, 'Level 2'); assert.equal(live.levels[0].adds[1].s, 1); assert.equal(liveEmpty(live), false);
+  assert.throws(() => tidyLive(old, { levels: [{ adds: [{ add: 'x:nope', p: [0, 0, 0] }] }] }), /not in this game/); assert.throws(() => tidyLive(old, { levels: [{ adds: [{ add: 'rock', p: [0, 'a', 0] }] }] }), /bad position/);
+  const dropped = tidyLive(live, { dropItems: ['health-pack'], music: null }); assert.equal(dropped.music, null); assert.equal(dropped.levels[0].adds.length, 1); assert.deepEqual(Object.keys(dropped.items), []);
+  assert.match(liveNote(live), /2 levels/); assert.match(liveNote(live), /first view/); assert.equal(liveEmpty(liveOf({ live: null })), true); assert.equal(liveEmpty(liveOf({ live: '{bad' })), true);
+  const a = readChat('Done, and the boss is queued.\nITEM: A floating health pack that heals 25.\nCAMERA: first person\nMUSIC: tense synth chase\nBUILD: Add a shielded boss on wave five.');
+  assert.equal(a.reply, 'Done, and the boss is queued.'); assert.deepEqual(a.items, ['A floating health pack that heals 25.']); assert.equal(a.camera, 'first'); assert.match(a.music, /tense/); assert.match(a.order, /boss/);
+  assert.equal(readChat('CAMERA: sideways').camera, undefined); assert.equal(readChat('ITEM: a\nITEM: rock pile\nITEM: cactus tall\nITEM: barrel red').items.length, 2);
+});
