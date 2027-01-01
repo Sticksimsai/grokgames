@@ -7,5 +7,5 @@ const p = await b.newPage(); await p.setViewport({ width: +w, height: +h }); p.o
 await p.goto(`http://localhost:${srv.address().port}/f.html#auto-bare-film`); await p.waitForFunction('document.querySelector("canvas")');
 await p.evaluate(() => { let go; addEventListener('message', e => e.data?.ggs === 'stepped' && go?.()); window.__step = (n, grab) => new Promise(r => { go = () => r(grab ? document.querySelector('canvas').toDataURL('image/jpeg', .93) : 0); postMessage({ ggs: 'step', n }, '*'); }); });
 await p.evaluate(() => __step(50, 0));
-for (let i = 0; i < +n; i++) writeFileSync(`${out}/${i}.jpg`, Buffer.from((await p.evaluate(() => __step(1, 1))).split(',')[1], 'base64'));
+for (let i = 0; i < +n; i++) writeFileSync(`${out}/${i}.jpg`, Buffer.from((await p.evaluate(k => __step(k, 1), +(process.env.STEP || 1))).split(',')[1], 'base64'));
 await b.close(); srv.close(); console.log('done', out);
