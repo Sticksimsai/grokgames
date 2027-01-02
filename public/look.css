@@ -289,3 +289,7 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 @media (max-width:520px){.mk-modes{grid-template-columns:1fr}.mk-box-f .btn{width:100%}}
 @media (prefers-reduced-motion:reduce){.mk-dots i{animation:none}.mk-spot{transition:none}}
 .mk-top .chip,.mk-top .btn{white-space:nowrap}@media (max-width:520px){.mk-top{gap:7px;padding:0 9px}#mk-name{width:auto;flex:1;min-width:0;padding-inline:4px}.mk-top .st-gap{display:none}.mk-top #mk-share{display:none}}
+
+/* the editor's mouse tools */
+.mk-hands{position:absolute;z-index:3;left:12px;top:12px;display:flex;align-items:center;gap:2px;padding:4px;border-radius:14px;background:rgba(10,10,10,.86);border:1px solid #333}.mk-hands button{display:flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border:0;border-radius:10px;background:none;color:#d6d6d6;font:600 14px Barlow,Arial,sans-serif;cursor:pointer}.mk-hands button:hover{background:#242424;color:#fff}.mk-hands [aria-pressed=true],.mk-hands [aria-pressed=true]:hover{background:#fff;color:#000}.mk-hands button:disabled{opacity:.35;cursor:default;background:none}.mk-hands [data-step]{padding:0 9px}.mk-hands i{width:1px;height:22px;background:#3a3a3a;margin:0 4px}.mk-ed.playing .mk-hands{display:none}
+@media(max-width:820px){.mk-hands{left:8px;top:8px}.mk-hands button{padding:0 10px}.mk-hands button span{display:none}}
