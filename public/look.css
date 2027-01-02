@@ -175,3 +175,10 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 .prof-stage[hidden]+.prof .prof-av{margin-top:14px}
 .cast{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}.cast:empty{display:none}.cast figure{margin:0;flex:0 0 150px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:#0a0a0a;animation:castin .5s cubic-bezier(.2,.9,.2,1)}.cast figure.wide{flex:1 1 300px}
 .cast img{display:block;width:100%;height:200px;object-fit:cover;object-position:50% 20%}.cast figcaption{padding:7px 10px;font-size:13px;color:var(--mute);border-top:1px solid var(--bd)}@keyframes castin{from{opacity:0;transform:translateY(14px) scale(.96)}}
+
+/* a game asked for on X: the ask, the build, the game */
+.mk{padding:22px 20px 60px;max-width:1000px;margin:0 auto}.mk-ask{font-size:clamp(28px,4.4vw,46px);line-height:1.08;letter-spacing:-.025em;margin:0 0 16px;text-wrap:balance}.mk-ask::first-letter{text-transform:uppercase}
+.mk-post{margin:0 0 20px;padding:12px 16px;border:1px solid var(--bd);border-radius:14px;max-width:640px}.mk-post small{color:var(--mute);font-size:14px}.mk-post p{margin:3px 0 0}
+.mk-now{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;margin:0 0 14px}.mk-now i{width:9px;height:9px;border-radius:50%;background:#fff;animation:mkp 1.1s ease-in-out infinite alternate}@keyframes mkp{to{opacity:.25}}
+.mk .prof-stage{padding:0;margin-bottom:14px}.mk-do{display:flex;gap:10px;margin-bottom:26px;flex-wrap:wrap}.mk h3{font-size:19px;margin:34px 0 10px}.mk-own{border-top:1px solid var(--bd);margin-top:34px}.mk-own p{color:var(--mute);max-width:60ch}
+@media (prefers-reduced-motion:reduce){.mk-now i{animation:none}}
