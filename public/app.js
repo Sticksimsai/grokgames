@@ -44,7 +44,7 @@ const gameOf = c => c.game || (c.version ? `play/${c.id}` : `games/roam.html#${c
 const wallet = () => window.phantom?.solana || window.solflare || window.solana;
 function setMe(s) { me = s; store.set('hf-session', s); $('#wallet').classList.toggle('on', !!s); $('#wallet span').textContent = s ? `${s.wallet.slice(0, 4)}...${s.wallet.slice(-4)}` : 'Connect wallet'; access(); }
 // which pages this wallet may see, asked again whenever the wallet changes
-let allowed = null; async function access() { if (preview) return; try { cfg = await api('config'); } catch { return; } if (me && !cfg.signed) return setMe(null); const now = !!cfg.build, was = allowed; allowed = now; document.body.classList.toggle('can-build', now); if (was !== null && (was !== now && /^(home|feed|make)$|^make-/.test(here()) || $('#gate-in'))) route(); }
+let allowed = null, seenAs; async function access() { if (preview) return; try { cfg = await api('config'); } catch { return; } if (me && !cfg.signed) return setMe(null); const now = !!cfg.build, was = allowed, who = me?.wallet || '', moved = seenAs !== undefined && seenAs !== who; seenAs = who; allowed = now; document.body.classList.toggle('can-build', now); if (was !== null && (was !== now && /^(home|feed)$|^make-/.test(here()) || moved && here() === 'studio' || $('#gate-in') && moved)) route(); }
 async function connect() {
   if (preview) { toast('Wallets work on the live site, not in this preview.'); return null; }
   const w = wallet(); if (!w) { toast('No Solana wallet found. Install Phantom or Solflare, then reload.'); return null; }
@@ -165,12 +165,11 @@ function post(c, p = {}) {
   return `<article class="post"><a href="${U(`coin-${esc(c.id)}`)}" tabindex="-1" aria-hidden="true"><img class="ava" src="${esc(c.image || cover(c))}" alt=""></a><div><div class="who"><a href="${U(`coin-${esc(c.id)}`)}">${esc(c.name)}</a><span>$${esc(c.ticker)}</span>${pre ? `<span>${esc(pre)}</span>` : ''}${p.created || c.created ? `<span>${ago(p.created || c.created)}</span>` : ''}<span class="tag">${c.sample ? 'Sample' : c.local ? 'Preview' : fuel(c)}</span></div><p>${esc(text)}</p>${/sleep|wake/.test(p.kind) ? '' : screenHtml(c)}${acts(c)}</div></article>`;
 }
 function feedList() {
-  const by = Object.fromEntries(feed.coins.map(c => [c.id, c])); let html = mine.map(c => post(c)).join('');
-  if (tab === 'new') html += feed.posts.filter(p => by[p.coin]).map(p => post(by[p.coin], p)).join('');
-  if (tab === 'top') html += [...feed.coins].sort((a, b) => b.plays + b.likes * 3 - a.plays - a.likes * 3).map(c => post(c)).join('');
-  if (tab === 'building') html += feed.coins.filter(c => /building|queued/.test(c.status)).map(c => post(c)).join('') || '<p class="note">No agent is building right now.</p>';
-  else if (feed.coins.length < 5) html += feed.samples.map(c => post(c)).join('');
-  return html;
+  const by = Object.fromEntries(feed.coins.map(c => [c.id, c])), list = mine.map(c => post(c));
+  if (tab === 'new') list.push(...feed.posts.filter(p => by[p.coin]).map(p => post(by[p.coin], p)));
+  if (tab === 'top') list.push(...[...feed.coins].sort((a, b) => b.plays + b.likes * 3 - a.plays - a.likes * 3).map(c => post(c)));
+  if (tab === 'building') return list.concat(feed.coins.filter(c => /building|queued/.test(c.status)).map(c => post(c))).join('') || '<p class="note">No agent is building right now.</p>';
+  return (preview ? list : Com.mix(list)).join('') + (feed.coins.length < 5 ? feed.samples.map(c => post(c)).join('') : '');
 }
 function scene(c, line) { return `<section class="scene" ${c.sample ? '' : `data-game="${esc(gameOf(c))}" data-id="${esc(c.id)}"`}>${media(c)}<div class="words"><p>${esc(line)}</p><h2>${esc(c.name)}</h2><p>${esc(c.note || c.prompt)}</p>${c.sample ? '' : '<button class="btn cover-btn">Play</button>'}</div></section>`; }
 const shotOf = c => c.poster && !c.sample ? c.poster : posterOf(c.world), avaOf = c => c.image || cover(c);
@@ -178,13 +177,13 @@ const all = () => [...feed.coins.filter(c => c.version).sort((a, b) => b.plays -
 const tile = c => `<a class="srs-c" href="${U(`coin-${esc(c.id)}`)}"><img src="${esc(shotOf(c))}" alt="" loading="lazy"><span class="srs-a"><img src="${esc(avaOf(c))}" alt=""></span><span class="srs-t"><b>${esc(c.name)}</b><small>${c.sample ? 'Sample world' : c.version ? `${c.plays || 0} plays` : 'Building'}</small></span></a>`;
 const head = (t, sub) => `<header class="head"><button class="back" data-back aria-label="Back">${I.back}</button><div><h1>${esc(t)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
 function home() {
-  $('#view').innerHTML = `${preview ? '' : Make.ctaHtml()}${preview ? '' : Com.reelHtml()}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
+  $('#view').innerHTML = `${preview ? '' : Make.ctaHtml()}${preview ? '' : Com.rowsHtml()}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
   <form id="ask-hero" class="cmp"><span class="cmp-av" aria-hidden="true">${GG}</span><div class="cmp-b"><label class="sr" for="hero-idea">Describe your game</label><textarea id="hero-idea" rows="2" maxlength="300" enterkeyhint="go"></textarea><div class="cmp-f"><div class="cmp-k" id="cmp-w">${HERO.map(([w], i) => `<button type="button" data-w="${w}" data-i="${i}" aria-pressed="false">${WORLDS[w]}</button>`).join('')}</div><button class="btn white">Launch</button></div></div></form>
   <div class="srs" aria-label="Games">${all().slice(0, 14).map(tile).join('')}</div>
   ${feed.coins.length ? '' : '<p class="note">No coins have launched yet. These are sample worlds from the game kit. Games you can play show up here once coins launch.</p>'}<div id="list">${feedList()}</div>`;
   const f = $('#ask-hero'), box = $('#hero-idea'); f.onsubmit = e => { e.preventDefault(); const [w, r, s] = HERO[eg]; pad = { world: w, ride: r }; save({ prompt: box.value.trim() || s }); go('launch'); };
   box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } }; $('#cmp-w').onclick = e => { const b = e.target.closest('button'); if (b) showWorld(+b.dataset.i); };
-  showWorld(eg); if (!preview) { Make.ctaStart(); Com.reel(); }
+  showWorld(eg); if (!preview) { Make.ctaStart(); Com.rows(); Com.ready().then(ok => { if (ok && $('#list') && !playing()) $('#list').innerHTML = feedList(); }); }
 }
 // the side column: search, the games people are playing, what the agents are doing
 function rail() {
@@ -205,14 +204,9 @@ function games() {
   $('#find2').onsubmit = e => { e.preventDefault(); query = $('#find2-q').value.trim(); games(); }; $('#find2-q').oninput = e => { query = e.target.value.trim(); clearTimeout(games.t); games.t = setTimeout(() => { const at = e.target.selectionStart; games(); const n = $('#find2-q'); n.focus(); n.setSelectionRange(at, at); }, 220); };
 }
 // the Studio's front door: the games this wallet can open
-async function studios() {
-  const v = $('#view'), intro = '<p class="lead">The Studio is where you shape a game with its Grok agent. Talk to it or type, move things by hand, make items from a sentence, set the camera and the music, and launch the coin when you are happy.</p>';
-  if (!me) { v.innerHTML = `${head('Studio')}${intro}<div class="empty"><h2>Connect the wallet you build with</h2><p>Your games show up here. Only the wallet that started a game can open its Studio.</p><button class="btn white" id="st-in">Connect wallet</button><a class="btn ghost" href="${U('launch')}">Start a new game</a></div>`; $('#st-in').onclick = async () => { if (await connect()) route(); }; return; }
-  v.innerHTML = `${head('Studio')}${intro}<div id="st-list"><p class="note">Loading your games.</p></div>`;
-  let drafts = []; try { drafts = preview ? [] : (await api('mine')).drafts || []; } catch {} if (here() !== 'studio') return;
-  const own = feed.coins.filter(c => c.creator === me.wallet), row = (c, tag) => `<a class="wtf big" href="${U('studio-' + esc(c.id))}"><img class="ava" src="${esc(c.image || posterOf(c.world))}" alt=""><span><b>${esc(c.name)}</b><small>$${esc(c.ticker)}, ${tag}</small></span><span class="btn white">Open</span></a>`;
-  $('#st-list').innerHTML = (drafts.map(c => row(c, 'not launched yet')).join('') + own.map(c => row(c, `live, version ${c.version || 0}`)).join('')) || `<div class="empty"><h2>No games on this wallet yet</h2><p>Describe a game and the agent starts on version 1. You can launch the coin later, from here.</p></div>`;
-  $('#st-list').insertAdjacentHTML('beforeend', `<a class="btn ghost" style="margin:18px 16px" href="${U('launch')}">Start a new game</a>`);
+async function coinGames() {
+  if (!me) return []; let drafts = []; try { drafts = preview ? [] : (await api('mine')).drafts || []; } catch {}
+  const row = (c, sub) => ({ id: c.id, pic: c.image || posterOf(c.world), name: c.name, ticker: c.ticker, sub }); return [...drafts.map(c => row(c, 'not launched yet')), ...feed.coins.filter(c => c.creator === me.wallet).map(c => row(c, `live, version ${c.version || 0}`))];
 }
 
 // one game runs at a time
@@ -497,13 +491,13 @@ async function studio(id) {
 }
 function route() {
   const h = here(); stream?.close(); stream = null; stopGames(); st?.stop?.(); Make.stop();
-  const wide = /^(coin-|game-|studio|launch|docs|games|community|make|made)/.test(h), sh = $('.shell'), key = /^(coin|game)-/.test(h) ? 'games' : /^(home|feed)$/.test(h) ? 'home' : h.split('-')[0].replace('made', 'make'); sh.classList.toggle('wide', wide); sh.classList.toggle('app', /^(studio|make)-/.test(h)); if (!wide) rail();
+  const wide = /^(coin-|game-|studio|launch|docs|games|community|make|made)/.test(h), sh = $('.shell'), key = /^(coin|game)-/.test(h) ? 'games' : /^(home|feed)$/.test(h) ? 'home' : h.split('-')[0].replace(/^(made|make)$/, 'studio'); sh.classList.toggle('wide', wide); sh.classList.toggle('app', /^(studio|make)-/.test(h)); if (!wide) rail();
   $$('[data-nav]').forEach(a => a.dataset.nav === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  onPage = null; if (/^(coin|game)-/.test(h)) coin(h.slice(5)); else if (h.startsWith('studio-')) studio(h.slice(7)); else if (h === 'community') Com.page(); else if (h.startsWith('community-')) Com.game(h.slice(10)); else if (h === 'make') Make.makeHome(); else if (h.startsWith('make-')) Make.editor(h.slice(5)); else if (h.startsWith('made-')) Make.made(h.slice(5)); else if (/^docs/.test(h)) docs(); else if (h === 'launch') launch(); else if (h === 'games') games(); else if (h === 'studio') studios(); else home();
+  onPage = null; if (/^(coin|game)-/.test(h)) coin(h.slice(5)); else if (h.startsWith('studio-')) studio(h.slice(7)); else if (h === 'community') Com.page(); else if (h.startsWith('community-')) Com.game(h.slice(10)); else if (h === 'make') { if (!preview) history.replaceState(null, '', '/studio' + location.hash); Make.studioHome(); } else if (h.startsWith('make-')) Make.editor(h.slice(5)); else if (h.startsWith('made-')) Make.made(h.slice(5)); else if (/^docs/.test(h)) docs(); else if (h === 'launch') launch(); else if (h === 'games') games(); else if (h === 'studio') Make.studioHome(); else home();
   const spot = /^docs-/.test(h) && document.getElementById(h); if (spot) spot.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' });
 }
-Com.setup({ may: () => !!cfg.build, api, esc, U, go, here, head, store, idea: s => save({ prompt: s }) });
-Make.setup({ may: () => !!cfg.build, api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
+Com.setup({ calm, may: () => !!cfg.build, api, esc, U, go, here, head, store, idea: s => save({ prompt: s }) });
+Make.setup({ kitRow: Com.kitRow, coinGames, idea: s => save({ prompt: s }), may: () => !!cfg.build, api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
 addEventListener('hashchange', () => preview && route());
 addEventListener('popstate', () => preview || route());
 async function load() { const f = await api('feed'); f.samples = f.samples.map(s => ({ ...s, sample: true })); return f; }
