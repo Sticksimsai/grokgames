@@ -177,13 +177,13 @@ const all = () => [...feed.coins.filter(c => c.version).sort((a, b) => b.plays -
 const tile = c => `<a class="srs-c" href="${U(`coin-${esc(c.id)}`)}"><img src="${esc(shotOf(c))}" alt="" loading="lazy"><span class="srs-a"><img src="${esc(avaOf(c))}" alt=""></span><span class="srs-t"><b>${esc(c.name)}</b><small>${c.sample ? 'Sample world' : c.version ? `${c.plays || 0} plays` : 'Building'}</small></span></a>`;
 const head = (t, sub) => `<header class="head"><button class="back" data-back aria-label="Back">${I.back}</button><div><h1>${esc(t)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
 function home() {
-  $('#view').innerHTML = `${cfg.build ? Make.ctaHtml() : ''}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
+  $('#view').innerHTML = `${preview ? '' : Make.ctaHtml()}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
   <form id="ask-hero" class="cmp"><span class="cmp-av" aria-hidden="true">${GG}</span><div class="cmp-b"><label class="sr" for="hero-idea">Describe your game</label><textarea id="hero-idea" rows="2" maxlength="300" enterkeyhint="go"></textarea><div class="cmp-f"><div class="cmp-k" id="cmp-w">${HERO.map(([w], i) => `<button type="button" data-w="${w}" data-i="${i}" aria-pressed="false">${WORLDS[w]}</button>`).join('')}</div><button class="btn white">Launch</button></div></div></form>
   <div class="srs" aria-label="Games">${all().slice(0, 14).map(tile).join('')}</div>
   ${feed.coins.length ? '' : '<p class="note">No coins have launched yet. These are sample worlds from the game kit. Games you can play show up here once coins launch.</p>'}<div id="list">${feedList()}</div>`;
   const f = $('#ask-hero'), box = $('#hero-idea'); f.onsubmit = e => { e.preventDefault(); const [w, r, s] = HERO[eg]; pad = { world: w, ride: r }; save({ prompt: box.value.trim() || s }); go('launch'); };
   box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } }; $('#cmp-w').onclick = e => { const b = e.target.closest('button'); if (b) showWorld(+b.dataset.i); };
-  showWorld(eg); if (cfg.build) Make.ctaStart();
+  showWorld(eg); if (!preview) Make.ctaStart();
 }
 // the side column: search, the games people are playing, what the agents are doing
 function rail() {
