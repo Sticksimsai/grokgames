@@ -24,7 +24,7 @@ import { loadPics } from './lib/scout.js';
 import { makeRemix, REMIX } from './lib/remix.js';
 import { makeApi, makeRecover, previewOf, projectGame, projectCard, watchMake } from './lib/make.js';
 import { PRICES } from './lib/credits.js';
-import { mayBuild } from './lib/gate.js';
+import { mayBuild, mayPrompt } from './lib/gate.js';
 import * as community from './lib/community.js';
 import { artOf, artFile } from './lib/art.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
@@ -81,7 +81,7 @@ async function readCoin(b, wallet) {
 const api = {
   'GET /api/community': async () => ({ games: await community.list() }),
   'POST /api/community/:id/play': async (req, id) => { limit('cp' + ip(req), 30, 600_000); limit('cp1' + ip(req) + id, 1, 1800_000); const plays = await community.played(id); if (plays === null) throw fail(404, 'No game here.'); return { plays }; },
-  'GET /api/config': async req => ({ signed: !!who(req), build: mayBuild(who(req)), studio: { change: PRICES.change, fresh: PRICES.fresh }, remix: { on: xReady && xState.connected, handle: X_HANDLE, day: REMIX.day, each: REMIX.each }, live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
+  'GET /api/config': async req => ({ signed: !!who(req), build: mayBuild(who(req)), prompt: mayBuild(who(req)) && mayPrompt(who(req)), studio: { change: PRICES.change, fresh: PRICES.fresh }, remix: { on: xReady && xState.connected, handle: X_HANDLE, day: REMIX.day, each: REMIX.each }, live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
   'GET /api/feed': async () => {
     const coins = (await q(`select ${COLS} from coins c where ${SHOWN} and not c.hidden order by c.created desc limit 60`)).map(shape);
     const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and not c.hidden and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);

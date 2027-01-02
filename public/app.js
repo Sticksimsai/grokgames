@@ -505,7 +505,7 @@ function route() {
   const spot = /^docs-/.test(h) && document.getElementById(h); if (spot) spot.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' });
 }
 Com.setup({ calm, may: () => !!cfg.build, api, esc, U, go, here, head, store, idea: s => save({ prompt: s }) });
-Make.setup({ kitRow: Com.kitRow, coinGames, idea: s => save({ prompt: s }), may: () => !!cfg.build, api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
+Make.setup({ ask: () => !!cfg.prompt,  kitRow: Com.kitRow, coinGames, idea: s => save({ prompt: s }), may: () => !!cfg.build, api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
 addEventListener('hashchange', () => preview && route());
 addEventListener('popstate', () => preview || route());
 async function load() { const f = await api('feed'); f.samples = f.samples.map(s => ({ ...s, sample: true })); return f; }
