@@ -471,6 +471,46 @@ def newui2(path):
   for i in range(22): m.add(b(43) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
   m.add(b(43) + 1.7, blip(N('A5'), .25, .8), rev=.6); m.add(b(43) + 1.7, blip(N('E6'), .3, .5), rev=.6)
   m.out(path, .45)
+def mention2(path):
+  # 150 bpm, 76 beats: typing, a riser into the page, an arp while it researches, ticks while it codes, then a full beat over the fight.
+  B = .4; m = Mix(30.4); b = lambda k: k * B
+  m.add(b(0) + .07, thud(1, 80), rev=.4); m.add(b(1) + .07, thud(1, 60), rev=.4); m.add(b(2.4), whoosh(.3, 400, 8000), rev=.3); m.add(b(3), impact(.8), rev=.5)
+  m.add(b(3), pad([N('D3'), N('A3'), N('F4')], 4.2, .7), rev=.6)
+  for i in range(52): m.add(b(4.6) + i * (5.4 * B / 52), tick(.6 + .25 * (i % 4 == 0)), pan=rng.uniform(-.3, .3), rev=.08)
+  for k in range(8): m.add(b(6) + k * B, bass(N('D2'), .3, .6, 1.1), rev=0)
+  m.add(b(10.6), blip(N('A5'), .18, .8), rev=.5); m.add(b(11.4), blip(N('D6'), .18, .8), rev=.5)
+  m.add(b(12.4), whoosh(.64, 150, 11000, 1.1), rev=.35); m.add(b(14), impact(1.2, 1.6), rev=.55); m.add(b(14), thud(1, 50), rev=.3)
+  arp = ['D4', 'F4', 'A4', 'D5', 'C5', 'A4', 'F4', 'E4']; roots = ['D2', 'D2', 'Bb1', 'C2', 'D2', 'F2']
+  for k in range(12):
+    t = b(14) + k * B; m.add(t, bass(N(roots[k // 2]), .3, .8, 1.2), rev=0); m.add(t + B / 2, hat(.5, .05), pan=.3, rev=.05)
+    if k >= 4: m.add(t, kick(.8), rev=.03)
+    for e in range(4): m.add(t + e * B / 4, pluck(N(arp[(k * 4 + e) % 8]) * (2 if k >= 6 and e % 2 else 1), .16, .7), pan=-.5 + .33 * e, rev=.4)
+  m.add(b(26), impact(.8, .8), rev=.4)
+  for i, nn in enumerate(['A4', 'D5', 'F5']): m.add(b(26.8) + i * .55, blip(N(nn), .2, .9), pan=-.4 + .4 * i, rev=.5); m.add(b(26.8) + i * .55, thud(.7, 90 + 20 * i), rev=.3)
+  for k in range(7): m.add(b(26) + k * B, bass(N('Bb1') if k < 4 else N('C2'), .3, .8, 1.2), rev=0); m.add(b(26) + k * B, kick(.7), rev=.03)
+  m.add(b(32.6), whoosh(.18, 500, 9000, .7, True), rev=.3)
+  for k in range(9):
+    t = b(33) + k * B; m.add(t, kick(1), rev=.03); m.add(t + B / 2, hat(.7, .06), pan=.3, rev=.05); m.add(t, bass(N('D2') if k < 5 else N('F2'), .18, .9, 1.5), rev=0); m.add(t + B / 2, bass(N('D2') if k < 5 else N('F2'), .18, .7, 1.5), rev=0)
+    for e in range(8): m.add(t + e * B / 8, tick(.5), pan=-.5, rev=.05)
+    if k % 2: m.add(t, clap(.8), rev=.25)
+  m.add(b(41.6), whoosh(.18, 500, 9000, .7, True), rev=.3); m.add(b(42), impact(.9, .9), rev=.4)
+  for k in range(9):
+    t = b(42) + k * B; m.add(t, kick(1), rev=.03); m.add(t + B / 2, clap(.7) if k % 2 else hat(.8, .07), rev=.2); m.add(t + B / 2, bass(N('C2'), .17, .9, 1.6), rev=0)
+    for e in range(4): m.add(t + e * B / 4, pluck(N(['C4', 'E4', 'G4'][(e + k) % 3]) * 2, .15, .7), pan=-.4 + .27 * e, rev=.35)
+  m.add(b(50.5), whoosh(.22, 300, 11000, 1, True), rev=.3); m.add(b(51), impact(1.2, 1.4), rev=.5)
+  chords = [['D4', 'F4', 'A4'], ['Bb3', 'D4', 'F4'], ['C4', 'E4', 'G4'], ['D4', 'A4', 'D5']]; rr = ['D2', 'Bb1', 'C2', 'D2']
+  for k in range(13):
+    t = b(51) + k * B; w = min(3, k // 3); m.add(t, kick(1), rev=.03); m.add(t + B / 2, clap(.8) if k % 2 else hat(.8, .07), rev=.2); m.add(t, bass(N(rr[w]), .17, .9, 1.6), rev=0); m.add(t + B / 2, bass(N(rr[w]), .17, .9, 1.6), rev=0)
+    for e in range(4): m.add(t + e * B / 4, pluck(N(chords[w][(e + k) % 3]) * 2, .15, .85), pan=-.4 + .27 * e, rev=.35); m.add(t + e * B / 4, hat(.4 + .3 * (e % 2), .03), pan=.4 if e % 2 else -.3, rev=.05)
+  for i in range(6): t = b(51) + i * 26 / 30; m.add(t, impact(.7, .6), rev=.35); m.add(t, thud(.8, 70), rev=.2)
+  for i, f in enumerate([62, 54, 46]): m.add(b(64 + i), impact(.9 + .15 * i, 1.1 + .4 * i), rev=.5); m.add(b(64 + i), thud(.9, f + 30), rev=.3)
+  m.add(b(67.4), whoosh(.3, 300, 9000, .7, True), rev=.3); m.add(b(68), whoosh(.4, 200, 7000, .9, True), rev=.4)
+  m.add(b(69), impact(1.1, 2), rev=.6); m.add(b(69), pad([N('D3'), N('A3'), N('D4'), N('F4')], 1.0, 1.2), rev=.6)
+  m.add(b(70.5), thud(1, 58), rev=.5); m.add(b(70.5), pad([N('D2'), N('A2'), N('D3'), N('F3'), N('E4')], 2.2, 1.1), rev=.6)
+  for i in range(22): m.add(b(70.5) + .5 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
+  m.add(b(70.5) + 1.5, blip(N('D5'), .25, .8), rev=.6); m.add(b(70.5) + 1.5, blip(N('A5'), .3, .5), rev=.6)
+  m.out(path, .45)
+
 def mention(path):
   # 150 bpm: typing ticks, a riser into the dive through the post, an arp while the browsers work, then four-on-the-floor over the game.
   B = .4; m = Mix(21.6); b = lambda k: k * B
@@ -530,4 +570,4 @@ def kits(path):
   for i in range(28): m.add(b(39.5) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
   m.add(b(39.5) + 1.9, blip(N('A5'), .25, .8), rev=.6); m.add(b(39.5) + 1.9, blip(N('E6'), .3, .5), rev=.6)
   m.out(path, .45)
-dict(mention=mention, kits=kits, newui2=newui2, newui=newui, sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+dict(mention2=mention2, mention=mention, kits=kits, newui2=newui2, newui=newui, sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
