@@ -494,6 +494,8 @@ async function studio(id) {
   $('#st-film').onclick = async () => { const b = $('#st-film'), er = $('#st-err'), scene = $('#st-scene').value.trim(); er.textContent = ''; if (scene.length < 12) { er.textContent = 'Describe the shot in a sentence.'; return $('#st-scene').focus(); } b.disabled = true;
     try { await api(`coins/${id}/cutscene`, { scene }); b.textContent = 'Filming'; toast('Filming. It shows up here in a few minutes.'); } catch (x) { er.textContent = x.message; b.disabled = false; } };
 }
+// the corner logo opens once after it has been written in, then rests until someone points at it
+if (!calm) setTimeout(() => { const b = $('.side .brand'); b.classList.add('open'); setTimeout(() => b.classList.remove('open'), 2600); }, 1700);
 function route() {
   const h = here(); stream?.close(); stream = null; stopGames(); st?.stop?.(); Make.stop();
   const wide = /^(coin-|game-|studio|launch|docs|games|community|make|made)/.test(h), sh = $('.shell'), key = /^(coin|game)-/.test(h) ? 'games' : /^(home|feed)$/.test(h) ? 'home' : h.split('-')[0].replace(/^(made|make)$/, 'studio'); sh.classList.toggle('wide', wide); sh.classList.toggle('app', /^(studio|make)-/.test(h)); if (!wide) rail();
