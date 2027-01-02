@@ -159,6 +159,7 @@ test('recreate from X: the tag is read, limits hold, and a recreation is built f
   // under any other post: a new game, studied by Claude first, then written by Grok
   await q(`delete from remixes where tweet like 't%'`);
   const post = { id: '9', text: 'my drift game is out, neon city at night', by: 'dev', pics: ['http://evil.test/a.jpg'] };
+  assert.match((await makeRemix({ game: null, ask: 'cat and mouse', handle: 'amy', author: '61', tweet: '250', post: { id: '12', text: 'vibe coding', by: 'dev', pics: [] } }, { ...deps, vet: async t => /^Name a small/.test(t) ? 'Cheese Heist' : 'OK' })), /Cheese Heist/, 'the first reply names the game'); assert.equal((await one(`select name from coins where remix_by='amy'`)).name, 'Cheese Heist');
   const said2 = await makeRemix({ game: null, ask: 'but on ice', handle: 'zed', author: '60', tweet: '200', post }, deps); assert.match(said2, /https:\/\/grokgames\.studio\/game\/[0-9a-f]{12}$/); assert.match(said2, /Claude|live/);
   const fresh = await one(`select * from coins where remix_by='zed'`); assert.equal(fresh.remix_of, null); assert.equal(fresh.hidden, true); assert.equal(JSON.parse(fresh.remix_src).by, 'dev'); near(fresh.balance_usd, REMIX.usd + REMIX.scout);
   const { loadPics } = await import('../lib/scout.js'); assert.deepEqual(await loadPics(post.pics), [], 'pictures only come from X');

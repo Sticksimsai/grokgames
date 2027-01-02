@@ -178,7 +178,9 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 
 /* a game asked for on X: the ask, the build, the game */
 .mk{padding:22px 20px 60px;max-width:1000px;margin:0 auto}.mk-ask{font-size:clamp(28px,4.4vw,46px);line-height:1.08;letter-spacing:-.025em;margin:0 0 16px;text-wrap:balance}.mk-ask::first-letter{text-transform:uppercase}
-.mk-post{margin:0 0 20px;padding:12px 16px;border:1px solid var(--bd);border-radius:14px;max-width:640px}.mk-post small{color:var(--mute);font-size:14px}.mk-post p{margin:3px 0 0}
+.mk-who{font-size:18px;color:var(--mute);margin:-4px 0 18px}.mk-at{color:#fff;font-weight:700}.mk-at:hover{text-decoration:underline}.mk-who .in{color:#fff;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.mk-post{display:flex;gap:16px;margin:0 0 22px;padding:12px;border:1px solid var(--bd);border-radius:14px;max-width:680px;color:#fff}a.mk-post:hover{background:rgba(255,255,255,.05)}.mk-post img{width:190px;aspect-ratio:16/10;object-fit:cover;border-radius:9px;flex:none}.mk-post>span{display:flex;flex-direction:column;gap:4px;min-width:0;padding:4px}.mk-post small{color:var(--mute);font-size:14px}.mk-t{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.mk-post b{font-size:14px;margin-top:auto;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:520px){.mk-post img{width:112px}}
 .mk-now{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;margin:0 0 14px}.mk-now i{width:9px;height:9px;border-radius:50%;background:#fff;animation:mkp 1.1s ease-in-out infinite alternate}@keyframes mkp{to{opacity:.25}}
 .mk .prof-stage{padding:0;margin-bottom:14px}.mk-do{display:flex;gap:10px;margin-bottom:26px;flex-wrap:wrap}.mk h3{font-size:19px;margin:34px 0 10px}.mk-own{border-top:1px solid var(--bd);margin-top:34px}.mk-own p{color:var(--mute);max-width:60ch}
 @media (prefers-reduced-motion:reduce){.mk-now i{animation:none}}
