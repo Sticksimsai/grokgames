@@ -249,10 +249,58 @@ const castHtml = (id, e) => { try { const s = JSON.parse(e.body); return /^(kira
 function follow(id) {
   if (window.EventSource) {
     stream = new EventSource(`api/coins/${id}/stream`); let buf = '';
-    stream.addEventListener('code', e => { const el = $('#code'); if (!el) return; buf = (buf + JSON.parse(e.data)).slice(-4000); el.hidden = false; el.textContent = buf; if (!$('#arc animate')) $('#arc').innerHTML = arc(0, STAGES, true); });
-    stream.addEventListener('frame', e => { const d = JSON.parse(e.data), bw = $('#bw'); if (!bw || typeof d.img !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(d.img)) return; bw.hidden = false; if ($('#sw')) $('#sw').hidden = true; $('#bw-img').src = 'data:image/jpeg;base64,' + d.img; $('#bw-url').textContent = d.who === 'Grok' ? 'Play-testing the new build' : d.url; $('#bw-who').textContent = d.who === 'Grok' ? 'GG is playing it' : 'GG is researching'; });
-    stream.addEventListener('event', e => { const d = JSON.parse(e.data); if (d.kind === 'art' && $('#cast')) $('#cast').insertAdjacentHTML('beforeend', castHtml(id, d)); if (!$('#log')) return void route(); $('#log').insertAdjacentHTML('afterbegin', logLine(d)); if (d.kind === 'stage' && $('#mk-now')) $('#mk-now span').textContent = STEP[d.body.split(':')[0]] || 'Building'; if (d.kind === 'stage' && $('#arc')) $('#arc').innerHTML = arc(stageOf({ status: 'building' }, [d]), STAGES, true); if (d.kind === 'ship') { if ($('#arc')) $('#arc').innerHTML = arc(3, STAGES); toast('It is ready. Press play.'); if (!playing()) route(); } });
+    stream.addEventListener('desk', e => { const d = JSON.parse(e.data); dk?.load(d); const el = $('#code'); if (el && d.text && !buf) { buf = d.text.slice(-4000); el.hidden = false; el.textContent = buf; } });
+    stream.addEventListener('file', e => dk?.file(JSON.parse(e.data)));
+    stream.addEventListener('code', e => { dk?.type(JSON.parse(e.data)); const el = $('#code'); if (!el) return; buf = (buf + JSON.parse(e.data)).slice(-4000); el.hidden = false; el.textContent = buf; if (!$('#arc animate')) $('#arc').innerHTML = arc(0, STAGES, true); });
+    stream.addEventListener('frame', e => dk?.frame(JSON.parse(e.data)));
+    stream.addEventListener('event', e => { const d = JSON.parse(e.data); dk?.event(d); if (d.kind === 'art' && $('#cast')) $('#cast').insertAdjacentHTML('beforeend', castHtml(id, d)); if (!$('#log')) return void route(); $('#log').insertAdjacentHTML('afterbegin', logLine(d)); if (d.kind === 'stage' && $('#arc')) $('#arc').innerHTML = arc(stageOf({ status: 'building' }, [d]), STAGES, true); if (d.kind === 'ship') { if ($('#arc')) $('#arc').innerHTML = arc(3, STAGES); toast('It is ready. Press play.'); if (!playing()) route(); } });
   }
+}
+// The desk: one window that always shows the work. Live when something is live: the browser GG reads in, the file it is writing, the build it is playing.
+// While the model thinks there is nothing new to show, so it goes back over the real work so far and says it is a replay.
+let dk = null;
+const DESK = [['research', 'Research', 'Reads the post and the web'], ['plan', 'Plan', 'Turns it into a game'], ['code', 'Code', 'Writes the game'], ['play', 'Play-test', 'Plays its own build']];
+const DOING = { scout: 'research', art: 'plan', plan: 'plan', write: 'code', fix: 'code', polish: 'code', test: 'play' };
+const deskHtml = () => `<div class="dk" id="dk"><div class="bw-bar"><i></i><i></i><i></i><span id="dk-url"></span><b id="dk-tag"></b></div><div class="dk-in"><div class="dk-main"><img id="dk-img" alt="Live view of the browser GG is using" hidden><pre id="dk-code" hidden></pre><div class="dk-wait" id="dk-wait">${Array.from({ length: 34 }, (_, i) => `<i style="--i:${i};--x:${(i * 37) % 100};--y:${(i * 53) % 100};--d:${3 + (i % 7) * .6}s"></i>`).join('')}</div></div>
+  <div class="dk-rail">${DESK.map(([k, t, d]) => `<button type="button" class="dk-t" data-dk="${k}" aria-pressed="false"><span class="dk-th"><img alt="" hidden><pre hidden></pre></span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div></div></div>`;
+// keywords, text and comments in three greys, nothing more
+const ink = l => { let out = '', at = 0; for (const m of l.matchAll(/(\/\/.*$)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`)|\b(const|let|function|return|if|else|for|while|new|class|export|import|async|await|of|in|true|false|null)\b/g)) { out += esc(l.slice(at, m.index)) + `<${m[1] ? 'i' : m[2] ? 'q' : 'b'}>${esc(m[0])}</${m[1] ? 'i' : m[2] ? 'q' : 'b'}>`; at = m.index + m[0].length; } return out + esc(l.slice(at)); };
+function desk(c, ev) {
+  dk?.end(); const root = $('#dk'), main = $('#dk-code'), img = $('#dk-img'), reel = { research: [], play: [] }, log = [...ev].reverse(), at = { frame: 0, code: 0 }, step = { research: 0, play: 0 }, ok = s => typeof s === 'string' && /^[A-Za-z0-9+/=]+$/.test(s);
+  let text = '', from = 0, file = '', plan = '', who = 'research', liveUrl = '', pin = null, scroll = 0, drawn = '', seen = null, since = Date.now(), beat = 0;
+  const first = log.filter(e => e.kind === 'stage').pop(); if (first) since = Date.parse(first.created) || since;
+  const now = () => { const s = log.filter(e => e.kind === 'stage').pop(); return s ? s.body.split(':')[0] : null; };
+  // the plan pane is made of what GG has really written down so far
+  const notes = () => { const out = ['# ' + (c.name && c.name !== 'New game' ? c.name : 'New game'), '']; if (c.remix_ask) out.push('Asked for: ' + c.remix_ask, ''); const got = k => log.filter(e => e.kind === 'scout').map(e => { try { return JSON.parse(e.body); } catch { return {}; } }).filter(e => e.step === k).map(e => e.text);
+    const uniq = a => [...new Set(a)]; if (got('saw').length) out.push('## What the post shows', got('saw').pop(), ''); if (got('found').length) out.push('## What it found', ...uniq(got('found')).map(x => '- ' + x), ''); if (plan.trim()) out.push('## Build plan', ...plan.trim().split('\n')); return out; };
+  const put = (el, lines, n, num) => { const h = lines.slice(-n).map((l, i) => `<span${num == null ? '' : ` data-n="${num + Math.max(0, lines.length - n) + i + 1}"`}>${num == null ? (/^#/.test(l) ? `<b>${esc(l)}</b>` : esc(l)) : ink(l)}</span>`).join('\n'); if (el.innerHTML !== h) el.innerHTML = h; };
+  const codeLines = () => text.split('\n').filter(l => !/^```/.test(l));
+  const has = k => k === 'plan' ? notes().length > 4 : k === 'code' ? !!text && file === 'game.js' : reel[k].length > 0;
+  const timer = setInterval(() => {
+    if (!root.isConnected) return dk?.end(); beat++; const t = Date.now(), stage = now(), isLive = t - at.frame < 3500 ? who : t - at.code < 2500 ? (file === 'plan.md' ? 'plan' : 'code') : null;
+    // what to show: the person's pick, else whatever is live, else a turn through the work so far
+    const pool = ['code', 'play', 'research', 'plan'].filter(has), view = pin && has(pin) ? pin : isLive || (pool.length ? pool[Math.floor(t / 9000) % pool.length] : null);
+    if (view !== seen) { seen = view; scroll = 0; drawn = ''; img.hidden = view !== 'research' && view !== 'play'; main.hidden = view !== 'plan' && view !== 'code'; $('#dk-wait').hidden = !!view; main.classList.toggle('doc', view === 'plan'); root.querySelectorAll('.dk-t').forEach(b => b.classList.toggle('on', b.dataset.dk === view)); }
+    const onAir = view && view === isLive;
+    if (view === 'research' || view === 'play') { if (!onAir && beat % 6 === 0 || !img.src) { const r = reel[view], f = r[step[view]++ % r.length]; if (f) { img.src = 'data:image/jpeg;base64,' + f.img; if (view === 'research') liveUrl = f.url; } } }
+    else if (view === 'code' || view === 'plan') { const lines = view === 'code' ? codeLines() : notes(), fit = Math.max(8, Math.floor((main.clientHeight - 24) / 20));
+      if (view === 'code' && !onAir && lines.length > fit) { if (beat % 3 === 0) scroll = (scroll + 1) % (lines.length - fit + 12); const s = Math.min(scroll, lines.length - fit); put(main, lines.slice(s, s + fit), fit, from + s); } else put(main, lines, view === 'code' ? fit : 400, view === 'code' ? from : null); if (view === 'plan' && plan && onAir) main.scrollTop = main.scrollHeight; }
+    main.classList.toggle('typing', !!onAir && view !== 'research' && view !== 'play');
+    $('#dk-url').textContent = view === 'research' ? liveUrl || 'Reading' : view === 'play' ? 'Test build of ' + (c.name === 'New game' ? 'the game' : c.name) : view === 'code' ? 'game.js' : view === 'plan' ? 'plan.md' : 'Getting ready';
+    $('#dk-tag').textContent = !view ? '' : onAir ? 'Live' : view === 'plan' ? '' : 'Replay'; $('#dk-tag').classList.toggle('live', !!onAir);
+    if (beat % 5 === 0) { const s = Math.max(0, Math.round((t - since) / 1000)), clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n = from + codeLines().length;
+      const say = !stage ? 'In line. GG starts as soon as a builder is free' : isLive ? (isLive === 'code' ? `Writing the code, line ${n}` : isLive === 'play' ? 'Playing its own build' : isLive === 'plan' ? 'Writing the plan' : 'Researching') : stage === 'test' && has('play') ? 'Judging what it just played' : stage === 'write' ? 'Thinking through the code' : STEP[stage] || 'Building';
+      $('#mk-now span').textContent = stage ? `${say}, ${clock}` : say; const act = isLive || DOING[stage];
+      root.querySelectorAll('.dk-t').forEach(b => { const k = b.dataset.dk, im = b.querySelector('img'), pr = b.querySelector('pre'), last = reel[k]?.at(-1); b.classList.toggle('busy', k === act); b.disabled = !has(k); b.setAttribute('aria-pressed', String(pin === k));
+        if (last) { const src = 'data:image/jpeg;base64,' + last.img; if (im.src !== src) im.src = src; im.hidden = false; } else if (k === 'code' && has('code')) { pr.hidden = false; pr.textContent = codeLines().slice(-9).join('\n'); } else if (k === 'plan' && has('plan')) { pr.hidden = false; pr.textContent = notes().slice(-9).join('\n'); } }); }
+  }, 150);
+  root.onclick = e => { const b = e.target.closest('.dk-t'); if (b && !b.disabled) pin = pin === b.dataset.dk ? null : b.dataset.dk; };
+  dk = { end: () => { clearInterval(timer); dk = null; },
+    load: d => { for (const k of ['research', 'play']) reel[k] = (d.reel?.[k] || []).filter(f => ok(f.img)); if (d.file === 'plan.md') { plan = d.text; file = d.file; } else if (d.text) { text = d.text; from = d.from || 0; file = d.file; } },
+    file: f => { file = f; if (f === 'plan.md') plan = ''; else { text = ''; from = 0; } at.code = Date.now(); },
+    type: t => { at.code = Date.now(); if (file === 'plan.md') plan = (plan + t).slice(-5000); else { text += t; if (text.length > 24000) { const cut = text.indexOf('\n', 8000) + 1; from += text.slice(0, cut).split('\n').length - 1; text = text.slice(cut); } } },
+    frame: d => { if (!ok(d.img)) return; who = d.who === 'Grok' ? 'play' : 'research'; const t = Date.now(), r = reel[who]; if (!r.length || t - (r.t || 0) > 700) { r.push({ img: d.img, url: d.url }); r.t = t; if (r.length > 30) r.shift(); } at.frame = t; if (who === 'research') liveUrl = d.url; if (seen === who) img.src = 'data:image/jpeg;base64,' + d.img; },
+    event: d => { log.push(d); if (d.kind === 'stage') since = Date.parse(d.created) || Date.now(); } };
 }
 // A game someone asked for in a reply on X. It is a game, not a coin: what they asked, the build as it happens, then the game.
 const STEP = { scout: 'Studying the post', art: 'Drawing the cast and the stage', plan: 'Planning the game', write: 'Writing the code', test: 'Playing its own build', fix: 'Fixing a mistake', polish: 'Improving it after the play-test' };
@@ -266,12 +314,12 @@ function made(c, ev) {
   <section class="mk"><h2 class="mk-ask">${esc(title)}</h2><p class="mk-who">${out(acct(c.remix_by), `@${esc(c.remix_by)}`, 'mk-at')} asked for this${c.remix_ask ? `: “${esc(c.remix_ask)}”` : ''}${asked ? ` ${out(asked, 'See the request')}` : ''}</p>
   ${from?.text || from?.by || from?.pic ? `<${src ? `a href="${esc(src)}" target="_blank" rel="noopener"` : 'div'} class="mk-post">${from.pic ? `<img src="${esc(from.pic)}" alt="Picture from the post">` : ''}<span><small>${from.by ? `The post by @${esc(from.by)}` : 'The post on X'}</small>${from.text ? `<span class="mk-t">${esc(from.text)}</span>` : ''}${src ? '<b>Open on X</b>' : ''}</span></${src ? 'a' : 'div'}>` : c.remix_of ? `<a class="mk-post" href="${U('coin-' + esc(c.remix_of))}"><span><small>Starting from</small><span class="mk-t">${esc(c.remix_name || 'a game on this site')}</span></span></a>` : ''}
   ${live ? `<div class="prof-stage mk-play">${scene({ ...c, name: title, note: '' }, '').replace('<button class="btn cover-btn">Play', `<button class="btn white cover-btn">${I.play}Play`)}</div><div class="mk-do"><a class="btn white" href="https://x.com/intent/post?text=${encodeURIComponent(`I asked @${cfg.remix?.handle || 'GGame_Studio'} for a game and got ${title} back. Play it:`)}&url=${encodeURIComponent(url + `?v=${c.version}`)}" target="_blank" rel="noopener">Post on X</a><button class="btn ghost" data-copy="${esc(url)}">Copy link</button></div>`
-    : `<p class="mk-now" id="mk-now"><i></i><span>${esc(now)}</span></p><div class="bw" id="bw" hidden><div class="bw-bar"><i></i><i></i><i></i><span id="bw-url"></span><b id="bw-who"></b></div><img id="bw-img" alt="Live view of the browser GG is using"></div><div class="swarm" id="sw" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="--i:${i};--x:${(i * 37) % 100};--y:${(i * 53) % 100};--d:${3 + (i % 7) * .6}s"></i>`).join('')}</div>`}
+    : `<p class="mk-now" id="mk-now"><i></i><span>${esc(now)}</span></p>${deskHtml()}`}
   <div class="cast" id="cast">${ev.filter(e => e.kind === 'art').reverse().map(e => castHtml(c.id, e)).join('')}</div>
-  ${live ? '' : `<div id="arc">${arc(st, STAGES, true)}</div><pre class="code" id="code" hidden></pre>`}
   ${ev.length ? `<h3>${live ? 'How it was made' : 'What is happening'}</h3><ol class="log" id="log">${ev.map(logLine).join('')}</ol>` : ''}
   <div class="mk-own"><h3>Want your own?</h3><p>Reply to any game clip on X, tag @${esc(cfg.remix?.handle || 'GGame_Studio')}, say recreate and what you would change. ${esc(cfg.remix?.day ?? 10)} a day, ${esc(cfg.remix?.each ?? 1)} per person.</p></div></section>`;
   const pic = $('.mk-post img'); if (pic) pic.onerror = () => pic.remove();
+  if (!live) desk(c, ev);
   follow(c.id);
 }
 async function coin(id) {
