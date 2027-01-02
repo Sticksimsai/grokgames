@@ -163,3 +163,13 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 @keyframes swarm{0%{transform:translate(0,0)}25%{transform:translate(26px,-18px)}50%{transform:translate(-14px,22px)}75%{transform:translate(34px,12px)}100%{transform:translate(-30px,-16px)}}
 .swarm span{position:absolute;left:14px;bottom:10px;font-size:14px;color:#d0d0d0;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:999px}
 .coin .wtf{padding:10px 0;border-bottom:1px solid var(--bd)}.coin .wtf>span:first-child{flex:1;min-width:0}
+
+/* the live browser on a recreation: what the agent's browser shows, as it works */
+.bw{margin-bottom:14px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:#050505}
+.bw-bar{display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mute);min-width:0}
+.bw-bar i{flex:none;width:9px;height:9px;border-radius:50%;background:#2c2c2c}
+.bw-bar span{flex:1;min-width:0;margin-left:6px;padding:4px 12px;border-radius:999px;background:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bw-bar b{flex:none;color:#fff;font-weight:600}
+.bw img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+@media (max-width:560px){.bw-bar b{display:none}}
+.prof-stage[hidden]+.prof .prof-av{margin-top:14px}

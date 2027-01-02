@@ -4,7 +4,7 @@ const need = createRequire(import.meta.url), { Transaction, Keypair, SystemProgr
 const good = readFileSync(new URL('../samples/dust-run.js', import.meta.url), 'utf8'), asked = [];
 const script = ['NOTE: first go\n```js\nimport x from "y";\n' + good + '\n```', 'NOTE: Rover, dunes, ten cells.\n```js\n' + good + '\n```', 'LGTM', 'NOTE: Added a boss.\n```js\n' + good.replace('time = 95', 'time = 80') + '\n```', 'LGTM'];
 const m = (id, created, out = 6e-6) => ({ id, name: 'xAI: ' + id.split('/')[1], created, context_length: 5e5, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }, pricing: { prompt: '0.000002', completion: String(out), input_cache_read: '0.0000005' } });
-const LIST = [m('x-ai/grok-4.20', 10), m('x-ai/grok-4.7', 30), m('x-ai/grok-4.7-fast', 40), m('openai/gpt-9', 99)];
+const LIST = [m('x-ai/grok-4.20', 10), m('x-ai/grok-4.7', 30), m('x-ai/grok-4.7-fast', 40), m('openai/gpt-9', 99), { ...m('anthropic/claude-sonnet-5.6', 50, 15e-6), name: 'Anthropic: Claude Sonnet 5.6' }, m('anthropic/claude-sonnet-5.6-fast', 60)];
 const fake = http.createServer(async (req, res) => { if (req.url === '/models') return res.end(JSON.stringify({ data: LIST })); let b = ''; for await (const c of req) b += c; asked.push(JSON.parse(b)); const t = script.shift(); res.writeHead(200, { 'content-type': 'text/event-stream' }); for (let i = 0; i < t.length; i += 500) res.write(`: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: t.slice(i, i + 500) } }] })}\n\n`); res.end(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 20000, completion_tokens: 5000, cost: .055 } })}\n\ndata: [DONE]\n\n`); });
 await new Promise(r => fake.listen(0, r));
 Object.assign(process.env, { OPENROUTER_BASE_URL: `http://localhost:${fake.address().port}`, OPENROUTER_API_KEY: 'test', WALLET_SECRET: 'test-secret', BUILD_PLAN: '0', DATA_DIR: mkdtempSync(tmpdir() + '/hf'), DATABASE_URL: '', CHROME_PATH: '/nope' });
@@ -150,11 +150,23 @@ test('recreate from X: the tag is read, limits hold, and a recreation is built f
   const made = await one(`select * from coins where remix_of=$1`, src); assert.equal(made.hidden, true); assert.equal(made.status, 'queued'); assert.equal(made.remix_by, 'sam'); assert.equal(made.mint, null); near(made.balance_usd, REMIX.usd); assert.equal(events[0][1], 'remix');
   assert.equal(await makeRemix({ game: src, ask: 'lava', handle: 'sam', author: '55', tweet: '100' }, deps), null, 'the same tag is never handled twice');
   assert.match(await makeRemix({ game: src, ask: 'ice', handle: 'sam', author: '55', tweet: '101' }, deps), /One recreation per person per day/);
-  assert.match(await makeRemix({ game: null, ask: 'ice', handle: 'bo', author: '56', tweet: '102' }, deps), /links a game/);
+  assert.match(await makeRemix({ game: null, ask: '', handle: 'bo', author: '56', tweet: '102' }, deps), /shows a game/, 'nothing to go on: no game, no post, no ask');
   assert.match(await makeRemix({ game: src, ask: 'bad', handle: 'cy', author: '57', tweet: '103' }, { ...deps, vet: async () => 'NO: brand' }), /cannot build that change/);
   for (let i = 0; i < REMIX.day - 1; i++) await q(`insert into remixes(tweet,author,state) values($1,$2,'made')`, 't' + i, 'u' + i);
   assert.match(await makeRemix({ game: src, ask: 'more', handle: 'di', author: '58', tweet: '104' }, deps), /recreations are taken/, 'the daily cap holds');
   assert.equal((await one(`select count(*)::int n from coins where remix_of=$1`, src)).n, 1);
+  // under any other post: a new game, studied by Claude first, then written by Grok
+  await q(`delete from remixes where tweet like 't%'`);
+  const post = { id: '9', text: 'my drift game is out, neon city at night', by: 'dev', pics: ['http://evil.test/a.jpg'] };
+  const said2 = await makeRemix({ game: null, ask: 'but on ice', handle: 'zed', author: '60', tweet: '200', post }, deps); assert.match(said2, /https:\/\/grokgames\.studio\/coin\/[0-9a-f]{12}$/); assert.match(said2, /Claude|live/);
+  const fresh = await one(`select * from coins where remix_by='zed'`); assert.equal(fresh.remix_of, null); assert.equal(fresh.hidden, true); assert.equal(JSON.parse(fresh.remix_src).by, 'dev'); near(fresh.balance_usd, REMIX.usd + REMIX.scout);
+  const { loadPics } = await import('../lib/scout.js'); assert.deepEqual(await loadPics(post.pics), [], 'pictures only come from X');
+  script.length = 0; asked.length = 0; script.push('{"see":"A night drift racer seen from behind the car.","searches":["drift game scoring"]}', '```json\n{"name":"Frost <b>Drift</b>","idea":"Drift a car across a frozen city at night. Chain slides for score.","world":"ice","ride":"car","found":["Drift games score on angle and chain length"]}\n```', 'NOTE: Frost.\n```js\n' + good + '\n```', 'LGTM');
+  await build(fresh, 'http://localhost:1');
+  const done = await one('select name, prompt, world, ride, version, balance_usd from coins where id=$1', fresh.id); assert.equal(done.name, 'Frost bDrift/b'.replace(/[^\w '!-]/g, '')); assert.equal(done.world, 'ice'); assert.equal(done.ride, 'car'); assert.equal(done.version, 1); near(done.balance_usd, 0);
+  assert.equal(asked[0].model, 'anthropic/claude-sonnet-5.6', 'Claude studies the post'); assert.equal(asked[2].model, 'x-ai/grok-4.7', 'Grok writes the game');
+  const firstAsk = JSON.stringify(asked[2].messages[1].content); assert.match(firstAsk, /frozen city/); assert.match(firstAsk, /must be original/);
+  const steps = (await q(`select body from events where coin=$1 and kind='scout' order by id`, fresh.id)).map(e => JSON.parse(e.body).step); assert.deepEqual(steps, ['see', 'saw', 'brief', 'found']);
   // the build itself: version 1 of the recreation is written from the source's code and the asked-for change
   script.length = 0; script.push('NOTE: Lava now.\n```js\n' + good + '\n```', 'LGTM'); asked.length = 0; await build(made, 'http://localhost:1');
   const after = await one('select version, status, balance_usd from coins where id=$1', made.id); assert.equal(after.version, 1); near(after.balance_usd, 0);
