@@ -173,3 +173,5 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 .bw img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
 @media (max-width:560px){.bw-bar b{display:none}}
 .prof-stage[hidden]+.prof .prof-av{margin-top:14px}
+.cast{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}.cast:empty{display:none}.cast figure{margin:0;flex:0 0 150px;border:1px solid var(--bd);border-radius:14px;overflow:hidden;background:#0a0a0a;animation:castin .5s cubic-bezier(.2,.9,.2,1)}.cast figure.wide{flex:1 1 300px}
+.cast img{display:block;width:100%;height:200px;object-fit:cover;object-position:50% 20%}.cast figcaption{padding:7px 10px;font-size:13px;color:var(--mute);border-top:1px solid var(--bd)}@keyframes castin{from{opacity:0;transform:translateY(14px) scale(.96)}}
