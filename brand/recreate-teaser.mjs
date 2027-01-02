@@ -16,7 +16,7 @@ const html = `<style>@font-face{font-family:B;font-weight:400;src:url(${font(400
 .r{position:absolute;left:920px;right:70px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .r svg{width:120px;height:60px;margin-bottom:40px}.r h1{font-size:104px;line-height:.98;letter-spacing:-.02em}.r p{margin-top:30px;font-size:30px;line-height:1.35;color:#a9a9a9;max-width:560px}
 .r span{margin-top:38px;display:inline-flex;align-items:center;height:56px;padding:0 30px;border-radius:999px;border:1px solid #5a5a5a;font-weight:700;font-size:23px}</style>
-<div class="l"><div class="line"></div>
+<div class="l">
 <div class="p"><div class="a"><b>P</b></div><div><div class="w"><b>Player</b>@player</div><div class="t"><u>@GGame_Studio</u> recreate it at night, with lava rivers and twice the drones</div></div></div>
 <div class="p"><div class="a gg">${GG('#000')}</div><div style="flex:1"><div class="w"><b>Grok Games Studios</b>@GGame_Studio</div><div class="t">Recreating it with your change. Grok is building it now, watch it live:</div>
 <div class="c"><div class="s"><img src="${b64('/tmp/p/f/k-mars/30.jpg')}">${dots}<span>The agent is recreating this game right now</span></div><div class="st">${stages.map((s, i) => `<b class="${i === 1 ? 'on' : i < 1 ? 'done' : ''}">${s}</b>`).join('')}</div></div></div></div></div>
