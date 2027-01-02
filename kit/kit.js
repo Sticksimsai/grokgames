@@ -86,15 +86,17 @@ function makeInput(hud) {
     p.onpointerdown = () => { touch[b] = true; once.add(b === 'fire' ? 'KeyF' : 'Space'); };
     p.onpointerup = p.onpointercancel = p.onpointerleave = () => { touch[b] = false; };
   }
-  const k = c => keys.has(c) ? 1 : 0;
+  const k = c => keys.has(c) || bot?.keys.has(c) ? 1 : 0; let bot = null;
   return {
-    get x() { return clamp(k('KeyD') - k('KeyA') + touch.x, -1, 1); },
-    get y() { return clamp(k('KeyW') - k('KeyS') + touch.y, -1, 1); },
-    get fire() { return !!k('KeyF') || mouse || touch.fire; },
+    // a game can play itself: for clips and for testing. bot = { x, y, fire, keys }
+    get bot() { return bot; }, set bot(v) { bot = v; if (bot) bot.keys ||= new Set(); },
+    get x() { return clamp(k('KeyD') - k('KeyA') + touch.x + (bot?.x || 0), -1, 1); },
+    get y() { return clamp(k('KeyW') - k('KeyS') + touch.y + (bot?.y || 0), -1, 1); },
+    get fire() { return !!k('KeyF') || mouse || touch.fire || !!bot?.fire; },
     get boost() { return !!k('Space') || !!k('ShiftLeft') || touch.jump; },
-    down: c => keys.has(c),
-    pressed: c => once.has(c),
-    _flush: () => once.clear(),
+    down: c => !!k(c),
+    pressed: c => once.has(c) || !!bot?.tap?.has(c),
+    _flush: () => { once.clear(); bot?.tap?.clear(); },
   };
 }
 
@@ -607,7 +609,7 @@ function boot(cfg, setup) {
   const ringGeo = new THREE.RingGeometry(.82, 1, 48).rotateX(-Math.PI / 2);
   const g = {
     THREE, scene: owned, camera, input, rand, clamp, models, size: SIZE,
-    get t() { return t; }, get world() { return world.name; }, setWorld,
+    get t() { return t; }, demo: q.includes('demo'), get world() { return world.name; }, setWorld,
     heightAt: (x, z) => world.heightAt(x, z), collide: (p, r) => world.collide(p, r),
     add: (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); owned.add(o); return o; },
     remove: o => owned.remove(o),
@@ -647,7 +649,7 @@ function boot(cfg, setup) {
     // looks
     mat: (c = '#cccccc', o) => mat(c, o && typeof o === 'object' ? { roughness: num(o.roughness, .5, 0, 1), metalness: num(o.metalness, .1, 0, 1) } : {}), metal: (c, r) => metal(c, r), glow: (c = '#ffffff', power = 2.2) => glow(c, clamp(+power || 2.2, .2, 8)),
     beacon(c = '#ffd27a', h = 46) { const o = new THREE.Group(), k = col(c).multiplyScalar(1.5), b = { color: k, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, toneMapped: false }, pole = new THREE.Mesh(new THREE.CylinderGeometry(.14, .34, h, 12, 1, true).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ ...b, opacity: .3 })), halo = new THREE.Mesh(new THREE.CylinderGeometry(.5, 1.1, h * .4, 12, 1, true).translate(0, h / 5, 0), new THREE.MeshBasicMaterial({ ...b, opacity: .045 })), ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.9, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...b, opacity: .8 })); ring.position.y = .25; o.add(pole, halo, ring); live.push(tt => { if (!o.parent) return false; const q = (tt * .8) % 1; ring.scale.setScalar(1 + q * 1.8); ring.material.opacity = .6 * (1 - q); pole.material.opacity = .24 + .07 * Math.sin(tt * 3); }); return o; },
-    pop(p, s, c = '#ffffff') { const key = String(s).slice(0, 18) + c; let tex = labels.get(key); if (!tex) { if (labels.size > 60) { labels.forEach(x => x.dispose()); labels.clear(); } const cv = document.createElement('canvas'); cv.width = 384; cv.height = 96; const x = cv.getContext('2d'); x.font = '700 64px Barlow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.strokeStyle = 'rgba(0,0,0,.55)'; x.strokeText(String(s).slice(0, 18), 192, 50); x.fillStyle = hex(c, '#ffffff'); x.fillText(String(s).slice(0, 18), 192, 50); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; labels.set(key, tex); } if (bits.length > 330) return; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); m.position.copy(p.position || p); m.position.y += 2.4; m.renderOrder = 9; owned.add(m); bits.push({ m, s: 1, label: true, life: 1.1, full: 1.1, v: new THREE.Vector3(0, 3.2, 0) }); },
+    pop(p, s, c = '#ffffff', k = 1) { const key = String(s).slice(0, 18) + c; let tex = labels.get(key); if (!tex) { if (labels.size > 60) { labels.forEach(x => x.dispose()); labels.clear(); } const cv = document.createElement('canvas'); cv.width = 384; cv.height = 96; const x = cv.getContext('2d'); x.font = '700 64px Barlow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.strokeStyle = 'rgba(0,0,0,.55)'; x.strokeText(String(s).slice(0, 18), 192, 50); x.fillStyle = hex(c, '#ffffff'); x.fillText(String(s).slice(0, 18), 192, 50); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; labels.set(key, tex); } if (bits.length > 330) return; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); m.position.copy(p.position || p); m.position.y += 2.4 * k; m.renderOrder = 9; owned.add(m); bits.push({ m, s: k, label: true, life: 1.1, full: 1.1, v: new THREE.Vector3(0, 3.2 * k, 0) }); },
     trail(o, c = '#9fe0ff', size = .5) { const last = new THREE.Vector3(NaN), k = col(c).multiplyScalar(2.2); live.push(() => { if (!o.parent) return false; if (!(last.distanceTo(o.position) < .7 * size + .35) && bits.length < 300) { last.copy(o.position); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: k, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); m.position.copy(o.position); m.position.y += .5; m.scale.setScalar(size); owned.add(m); bits.push({ m, s: size, life: .55, full: .55, v: new THREE.Vector3() }); } }); return o; },
     light(o, c = '#ffffff', power = 40, reach = 22) { if (lights >= 5) return o; lights++; const l = new THREE.PointLight(c, clamp(+power || 40, 1, 400) * .3, clamp(+reach || 22, 2, 80), 1.2); l.position.y = 3.2; o.add(l); return o; },
     flash(c = '#ffffff', k = .35) { veil.style.transition = 'none'; veil.style.background = hex(c, '#ffffff'); veil.style.opacity = String(clamp(+k || .35, 0, .8)); requestAnimationFrame(() => { veil.style.transition = 'opacity .45s'; veil.style.opacity = '0'; }); },
@@ -734,7 +736,7 @@ function boot(cfg, setup) {
     for (const a of ALIVE) { let n = a; while (n.parent) n = n.parent; if (n === scene) a.userData.live(dt); } P._tick(dt);
     if (live.length) live = live.filter(f => f(t, dt) !== false);
     for (const s of shots) { s.life -= dt; s.m.position.addScaledVector(s.d, s.v * dt); if (s.life <= 0 || s.m.position.y < world.heightAt(s.m.position.x, s.m.position.z)) { s.life = 0; owned.remove(s.m); } } shots = shots.filter(s => s.life > 0);
-    for (const b of bits) { b.life -= dt; const k = clamp(b.life / b.full, 0, 1); b.m.position.addScaledVector(b.v, dt); b.v.multiplyScalar(1 - dt * (b.smoke ? 1.4 : 2)); b.m.material.opacity = b.smoke ? k * .32 : b.ring ? k * .7 : b.label ? Math.min(1, k * 2.2) : k; if (b.label) b.m.scale.set(4.4, 1.1, 1).multiplyScalar(1 + follow.distanceTo(b.m.position) * .035); else b.m.scale.setScalar(b.smoke ? b.s * (1 + (1 - k) * 2.6) : b.flash ? b.s * (1.3 - k * .3) : b.ring ? 1 + (1 - k) * 9 : b.s * k); if (b.life <= 0) { owned.remove(b.m); b.m.material.dispose(); } } bits = bits.filter(b => b.life > 0);
+    for (const b of bits) { b.life -= dt; const k = clamp(b.life / b.full, 0, 1); b.m.position.addScaledVector(b.v, dt); b.v.multiplyScalar(1 - dt * (b.smoke ? 1.4 : 2)); b.m.material.opacity = b.smoke ? k * .32 : b.ring ? k * .7 : b.label ? Math.min(1, k * 2.2) : k; if (b.label) b.m.scale.set(4.4, 1.1, 1).multiplyScalar(b.s).multiplyScalar(1 + follow.distanceTo(b.m.position) * .035); else b.m.scale.setScalar(b.smoke ? b.s * (1 + (1 - k) * 2.6) : b.flash ? b.s * (1.3 - k * .3) : b.ring ? 1 + (1 - k) * 9 : b.s * k); if (b.life <= 0) { owned.remove(b.m); b.m.material.dispose(); } } bits = bits.filter(b => b.life > 0);
     if (stageCam) { stageCam.x += (stageCam.want - stageCam.x) * Math.min(1, dt * 5); stageCam.t += dt; const sw = Math.sin(stageCam.t * .45) * .16; camera.position.set(stageCam.x + Math.sin(sw) * 16, stageCam.y + 3 + Math.sin(stageCam.t * .3) * .25, Math.cos(sw) * 16); if (shake > 0) { camera.position.add(new THREE.Vector3().randomDirection().multiplyScalar(shake * .5)); shake = Math.max(0, shake - dt * 1.6); } follow.copy(camera.position); camera.lookAt(stageCam.x, stageCam.y + 3, 0); if (camera.fov !== 38) { camera.fov = 38; camera.updateProjectionMatrix(); } }
     else if (camHook && !editing && state !== 'idle') camHook(dt);
     else if (chase) {
