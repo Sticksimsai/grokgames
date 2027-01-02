@@ -259,3 +259,15 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 
 /* the Games page, on the same wall as Community */
 .gm-head{gap:14px;padding-bottom:20px}.gm-head .rail-s.in-page{width:min(520px,100%);padding:0;border:0}.gm-head .rail-s.in-page svg{left:16px}
+
+/* the corner logo: GG opens into GROK GAMES, holds, then shuts again. Letters slide out from behind each G. */
+.side .brand{width:auto;justify-self:start;align-self:flex-start;place-items:center start;padding:0 11px;border-radius:14px}.side .brand:hover{background:none}
+.lg,.lx{font-style:normal;display:flex;flex:none}.lg{--h:22px;height:var(--h);transform:skewX(-8deg);transform-origin:0 100%}.lx{overflow:hidden;width:0;justify-content:flex-end}
+.side .brand .lg svg{width:auto;height:var(--h);flex:none;fill:none;stroke:#fff;stroke-width:5.4;overflow:visible}.side .brand .lx svg{overflow:hidden}.brand .lx path{stroke-dasharray:none;animation:none}
+.rok{--w:calc(var(--h)*2.9);animation:lg-a 10s 1.6s cubic-bezier(.7,0,.15,1) infinite}.ames{--w:calc(var(--h)*3.534);animation:lg-b 10s 1.6s cubic-bezier(.7,0,.15,1) infinite}
+@keyframes lg-a{0%,14%{width:0}22%,68%{width:var(--w)}78%,to{width:0}}@keyframes lg-b{0%,18%{width:0}27%,64%{width:var(--w)}73%,to{width:0}}
+.side .brand .two .bar{animation:draw 1.1s .5s cubic-bezier(.6,0,.2,1) backwards,lg-snap 10s 1.6s linear infinite}.side .brand .two path:first-child{animation-delay:.22s}@keyframes lg-snap{0%,76%{stroke-dashoffset:0}77.9%{stroke-dashoffset:0}78%{stroke-dashoffset:1}82%,to{stroke-dashoffset:0}}
+.shell.app .lx{animation:none}.shell.app .side .brand{align-self:center;padding:0 4px}.shell.app .two .bar{animation:none}
+@media (min-width:641px) and (max-width:1100px){.lx{animation:none}.side .brand{align-self:center;padding:0 4px}.side .brand .two .bar{animation:none}}
+@media (max-width:640px){.side .brand{align-self:center;padding:0 2px}.lg{--h:20px}}@media (max-width:359px){.lx{animation:none}}
+@media (prefers-reduced-motion:reduce){.lx,.side .brand path,.side .brand .two .bar{animation:none}}

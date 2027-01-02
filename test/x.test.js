@@ -22,3 +22,4 @@ test('a tag on X is read once and answered as a reply', async () => {
   assert.ok(seen.includes(`GET /2/users/1/mentions since ${post2.id}`), 'later looks start after the tag that was handled'); assert.equal(x.xState.handle, 'GGame_Studio');
   fake.close(); fake.closeAllConnections?.();
 });
+test.after(() => setTimeout(() => process.exit(), 300).unref()); // the listener would otherwise keep this file running
