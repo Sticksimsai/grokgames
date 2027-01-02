@@ -471,6 +471,51 @@ def newui2(path):
   for i in range(22): m.add(b(43) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
   m.add(b(43) + 1.7, blip(N('A5'), .25, .8), rev=.6); m.add(b(43) + 1.7, blip(N('E6'), .3, .5), rev=.6)
   m.out(path, .45)
+def tour(path):
+  # 150 bpm, 32 s. Times are the cuts in film/tour.html.
+  B = .4; m = Mix(32.2)
+  def beat(t0, n, root, ch=None, hard=1):
+    for k in range(n):
+      t = t0 + k * B; m.add(t, kick(1), rev=.03); m.add(t + B / 2, hat(.8, .06), pan=.25, rev=.06); m.add(t, bass(N(root), .18, .95, 1.5), rev=0); m.add(t + B / 2, bass(N(root), .16, .8, 1.5), rev=0)
+      if k % 2: m.add(t, clap(.85 * hard), rev=.22)
+      if ch:
+        for e in range(4): m.add(t + e * B / 4, pluck(N(ch[(e + k) % len(ch)]) * (2 if e % 2 else 1), .15, .75), pan=-.45 + .3 * e, rev=.38)
+  for i in range(8):
+    t = i * .6; m.add(t, impact(.75 + .05 * i, .7), rev=.35); m.add(t, thud(.9, 66 - 3 * i), rev=.2); m.add(t + .3, hat(.8, .05), pan=(-1) ** i * .4, rev=.1); m.add(t, bass(N(['D2', 'D2', 'F2', 'F2', 'C2', 'C2', 'D2', 'D2'][i]), .3, .9, 1.4), rev=0)
+    for e in range(3): m.add(t + e * .05, tick(1), pan=-.5 + .5 * e, rev=.1)
+    m.add(t + .12, blip(N(['D5', 'F5', 'A5', 'C6', 'A5', 'F5', 'D6', 'A5'][i]), .07, .45), pan=.5, rev=.4)
+  m.add(4.62, whoosh(.3, 300, 10000, .9), rev=.3); m.add(4.8, impact(1.2, 1.2), rev=.5)
+  for i in range(8): m.add(4.8 + i * .045, tick(1), pan=-.7 + .2 * i, rev=.1); m.add(4.8 + i * .045, thud(.35, 120 + 20 * i), pan=-.7 + .2 * i, rev=.1)
+  m.add(5.22, blip(N('A5'), .15, .7), rev=.5); beat(5.2, 3, 'D2', ['D4', 'F4', 'A4'])
+  m.add(6.4, impact(1, 1.4), rev=.5); m.add(6.4, pad([N('D3'), N('A3'), N('F4')], .9, .9), rev=.6); m.add(6.62, whoosh(.66, 180, 11000, 1.1), rev=.35)
+  rr = ['D2', 'D2', 'Bb1', 'C2', 'F2', 'C2', 'D2']; cc = [['D4', 'F4', 'A4'], ['D4', 'A4', 'F4'], ['Bb3', 'D4', 'F4'], ['C4', 'E4', 'G4'], ['F4', 'A4', 'C5'], ['C4', 'G4', 'E4'], ['D4', 'A4', 'D5']]
+  for i in range(7):
+    t = 7.3 + i * 1.4; m.add(t, impact(.7, .7), rev=.35)
+    if i: m.add(t - .24, whoosh(.42, 300 + 120 * i, 11000, 1, i % 2 == 0), pan=(-1) ** i * .45, rev=.3)
+    m.add(t + .34, blip(N('D6'), .09, .6), pan=.4, rev=.4); m.add(t + .34, tick(1), pan=.4, rev=.1)
+    for k in range(7):
+      q = t + k * .2; m.add(q, hat(.6 + .3 * (k % 2), .04), pan=.3 * (-1) ** k, rev=.05)
+      if k % 2 == 0: m.add(q, kick(1), rev=.03); m.add(q, bass(N(rr[i]), .18, .9, 1.4), rev=0)
+      if k in (2, 6): m.add(q, clap(.8), rev=.2)
+      for e in range(2): m.add(q + e * .1, pluck(N(cc[i][(k + e) % 3]) * (2 if e else 1), .14, .7), pan=-.4 + .8 * e, rev=.38)
+  for i in range(30): m.add(8.85 + i * .034, tick(.45), pan=rng.uniform(-.3, .3), rev=.05)
+  for i in range(44): m.add(14.4 + i * .028, tick(.5), pan=rng.uniform(-.5, .1), rev=.05)
+  for h in (.25, .55, .8, 1.05): m.add(15.7 + h, thud(.8, 90), rev=.15); m.add(15.7 + h, hat(1, .05), rev=.1)
+  m.add(17.1, whoosh(.5, 9000, 200, .9), rev=.4); m.add(17.45, impact(1.3, 2), rev=.6); m.add(17.45, thud(1, 44), rev=.4); m.add(18.02, whoosh(.3, 200, 12000, 1.1, True), rev=.3)
+  for i, (t, r) in enumerate([(18.3, 'D2'), (19.1, 'F2'), (19.7, 'C2'), (20.3, 'Bb1'), (20.9, 'C2')]):
+    d = .8 if i == 0 else .6; m.add(t, impact(1.1, .9), rev=.4); m.add(t, kick(1.1), rev=.03); m.add(t + d / 2, clap(.95), rev=.25); m.add(t + d * .75, kick(.8), rev=.03); m.add(t, bass(N(r), d * .8, 1, 1.6), rev=0)
+    for e in range(int(d / .1)): m.add(t + e * .1, hat(.5 + .3 * (e % 2), .03), pan=.4 * (-1) ** e, rev=.05); m.add(t + e * .1, pluck(N(cc[i][e % 3]) * 2, .12, .8), pan=-.3 + .2 * (e % 4), rev=.35)
+  for t in (19.2, 19.8): m.add(t, whoosh(.14, 800, 12000, 1), rev=.15); m.add(t + .1, thud(1.1, 75), rev=.25); m.add(t + .1, hat(1.2, .09), rev=.2)
+  for i in range(4): t = 21.5 + i * .6; m.add(t, impact(.9, .7), rev=.35); m.add(t, thud(1, 70), rev=.2)
+  beat(21.5, 6, 'D2', ['D5', 'A4', 'F4'], 1)
+  for h in (.2, .5, .8, 1.15, 1.45, 1.8, 2.1): m.add(21.5 + h, thud(.9, 95), rev=.2); m.add(21.5 + h, hat(1.1, .06), pan=rng.uniform(-.4, .4), rev=.15)
+  m.add(23.75, whoosh(.34, 250, 10000, 1), rev=.3); m.add(23.9, impact(1.1, 1.6), rev=.5); m.add(23.9, pad([N('D3'), N('A3'), N('F4'), N('C5')], 2.8, .95), rev=.6)
+  for k in range(7): t = 23.9 + k * B; m.add(t, kick(.9), rev=.03); m.add(t + B / 2, hat(.7, .05), pan=.3, rev=.05); m.add(t, bass(N('Bb1' if k < 3 else 'C2'), .28, .85, 1.2), rev=0); [m.add(t + e * .1, pluck(N(['D5', 'F5', 'A5', 'C6', 'A5', 'F5'][(k * 4 + e) % 6]), .15, .6), pan=-.5 + .33 * e, rev=.45) for e in range(4)]
+  for i, f in enumerate([64, 54, 45]): t = 26.7 + i * .5333; m.add(t, impact(1.1 + .15 * i, 1 + .3 * i), rev=.45); m.add(t, thud(1, f), rev=.3); m.add(t + .267, clap(.8), rev=.2); m.add(t, kick(1.1), rev=.03)
+  m.add(28.3, whoosh(.55, 300, 11000, 1.1, True), rev=.35)
+  m.add(28.9, impact(1.3, 2.4), rev=.6); m.add(28.9, thud(1.1, 46), rev=.5); m.add(28.9, pad([N('D2'), N('A2'), N('D3'), N('F3'), N('E4')], 3, 1.1), rev=.6); m.add(29.8, blip(N('D5'), .25, .8), rev=.6); m.add(29.8, blip(N('A5'), .3, .6), rev=.6)
+  m.out(path, .45)
+
 def mention3(path):
   # 150 bpm, 75 beats. Hits on the title cards, a whip into each screen of the tour, a drop on the colour cards, a lift over the ring.
   B = .4; m = Mix(30.0); b = lambda k: k * B
@@ -604,4 +649,4 @@ def kits(path):
   for i in range(28): m.add(b(39.5) + .6 + i * 1.1 / 30, tick(.9), pan=rng.uniform(-.2, .2), rev=.1)
   m.add(b(39.5) + 1.9, blip(N('A5'), .25, .8), rev=.6); m.add(b(39.5) + 1.9, blip(N('E6'), .3, .5), rev=.6)
   m.out(path, .45)
-dict(mention3=mention3, mention2=mention2, mention=mention, kits=kits, newui2=newui2, newui=newui, sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])
+dict(tour=tour, mention3=mention3, mention2=mention2, mention=mention, kits=kits, newui2=newui2, newui=newui, sfirst2=sfirst2, sfirst=sfirst, model=model, dogefast=dogefast, doge=doge, cams=cams, lvl=lvl, prop=prop, v2=v2, main=main, teaser=teaser, worlds=worlds, fuel=fuel, votes=votes, expand=expand, code=code, own=own, studio=studio, launch=launch, walk=walk, cutdemo=cutdemo)[sys.argv[1]](sys.argv[2])

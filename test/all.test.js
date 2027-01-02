@@ -173,7 +173,7 @@ test('recreate from X: the tag is read, limits hold, and a recreation is built f
   script.length = 0; asked.length = 0; drawn.length = 0; script.push('{"see":"A side-on fighting game.","searches":[]}', '{"name":"Neon Clash","idea":"A one-on-one street fight.","world":"neon","ride":"runner","kind":"fighter","stage":"A rain-wet street at night.","found":[]}', 'NOTE: Fight.\n```js\n' + good + '\n```', 'LGTM');
   await build(fg, 'http://localhost:1'); const { artOf, artFile } = await import('../lib/art.js');
   assert.deepEqual(await artOf(fid), ['stage']); assert.equal((await artFile(fid, 'stage')).mime, 'image/png'); assert.equal(drawn.length, 1); assert.equal(drawn[0].model, 'x-ai/grok-imagine-image', 'a Grok image model is preferred'); assert.match(drawn[0].prompt, /rain-wet street/); assert.equal(drawn[0].aspect_ratio, '21:9');
-  const fb = JSON.stringify(asked[2].messages[1].content); assert.match(fb, /g\.stage\('stage'\)/); assert.match(fb, /kit-kira/); assert.match(fb, /must be original/);
+  const fb = JSON.stringify(asked[2].messages[1].content); assert.match(fb, /g\.stage\('stage'\)/); assert.match(fb, /g\.fighter\('kira'/); assert.match(fb, /must be original/);
   assert.deepEqual((await q(`select body from events where coin=$1 and kind='art' order by id`, fid)).map(e => JSON.parse(e.body).slot), ['kira', 'dax', 'stage']); assert.equal((await one('select version from coins where id=$1', fid)).version, 1);
   // the build itself: version 1 of the recreation is written from the source's code and the asked-for change
   script.length = 0; script.push('NOTE: Lava now.\n```js\n' + good + '\n```', 'LGTM'); asked.length = 0; await build(made, 'http://localhost:1');
