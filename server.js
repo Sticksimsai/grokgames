@@ -23,6 +23,7 @@ import { loadPics } from './lib/scout.js';
 import { makeRemix, REMIX } from './lib/remix.js';
 import { makeApi, makeRecover, previewOf, projectGame, projectCard, watchMake } from './lib/make.js';
 import { PRICES } from './lib/credits.js';
+import { mayBuild } from './lib/gate.js';
 import { artOf, artFile } from './lib/art.js';
 import { hasVideo, CLIP_USD, viaGrok, VIDEO_MODEL } from './lib/video.js';
 import { newWallet, launchTx, fundTx, sendLaunch, landed, solPrice, launchesLive, validKey, LAUNCH_SOL } from './lib/solana.js';
@@ -76,7 +77,7 @@ async function readCoin(b, wallet) {
   return { name, ticker, prompt, world: b.world, ride: b.ride, x, telegram, worldIdea, image, prep, style: prep ? null : style };
 }
 const api = {
-  'GET /api/config': async () => ({ studio: { change: PRICES.change, fresh: PRICES.fresh }, remix: { on: xReady && xState.connected, handle: X_HANDLE, day: REMIX.day, each: REMIX.each }, live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
+  'GET /api/config': async req => ({ signed: !!who(req), build: mayBuild(who(req)), studio: { change: PRICES.change, fresh: PRICES.fresh }, remix: { on: xReady && xState.connected, handle: X_HANDLE, day: REMIX.day, each: REMIX.each }, live: launchesLive() && hasKey(), model: current().name, modelId: current().id, limits: LIMITS, launchSol: LAUNCH_SOL, token: process.env.MAIN_TOKEN || null, notice: (process.env.SITE_NOTICE ?? '').trim().slice(0, 240) || null, noticeUrl: /^https:\/\/[\w.-]+\/[\w\/.-]*$/.test(process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') ? (process.env.SITE_NOTICE_URL ?? 'https://x.com/GGame_Studio') : null }),
   'GET /api/feed': async () => {
     const coins = (await q(`select ${COLS} from coins c where ${SHOWN} and not c.hidden order by c.created desc limit 60`)).map(shape);
     const posts = await q(`select e.id,e.coin,e.kind,e.body,e.created from events e join coins c on c.id=e.coin where ${SHOWN} and not c.hidden and e.kind in ('ship','sleep','wake','launch') order by e.id desc limit 60`);
@@ -161,7 +162,8 @@ const api = {
   'POST /api/requests/:id/vote': async (req, id) => { const w = must(req); limit('v' + w, 60, 60_000); if (!/^\d{1,15}$/.test(id)) throw fail(400, 'No request here.'); const gone = await q('delete from votes where request=$1 and wallet=$2 returning 1', id, w); if (!gone.length) await q('insert into votes(request,wallet) select id,$2 from requests where id=$1 on conflict do nothing', id, w); return { voted: !gone.length }; },
   'POST /api/coins/:id/play': async (req, id) => { const k = `p${id}${ip(req)}`; if (!hits.has(k)) { limit(k, 1, 600_000); await q('update coins set plays=plays+1 where id=$1', id); } return {}; },
 };
-Object.assign(api, makeApi({ must, fail, limit, ip, clean, vet, tidyLayout, at: `http://localhost:${PORT}` }));
+const building = makeApi({ must, fail, limit, ip, clean, vet, tidyLayout, at: `http://localhost:${PORT}` });
+for (const route in building) api[route] = route === 'GET /api/made/:id' ? building[route] : (req, id, b) => { if (!mayBuild(who(req))) throw fail(403, 'Build is being tested. It opens to everyone soon.'); return building[route](req, id, b); };
 // A prepared game can name a coin address that its launcher will create on Pump.fun themselves. The coin page, game and agent are set up ahead of time;
 // the page stays unlisted and keeps the address to itself until the coin exists on chain.
 async function adoptPrepared() {

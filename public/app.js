@@ -41,7 +41,9 @@ const gameOf = c => c.game || (c.version ? `play/${c.id}` : `games/roam.html#${c
 
 // ---- wallet ----
 const wallet = () => window.phantom?.solana || window.solflare || window.solana;
-function setMe(s) { me = s; store.set('hf-session', s); $('#wallet').classList.toggle('on', !!s); $('#wallet span').textContent = s ? `${s.wallet.slice(0, 4)}...${s.wallet.slice(-4)}` : 'Connect wallet'; }
+function setMe(s) { me = s; store.set('hf-session', s); $('#wallet').classList.toggle('on', !!s); $('#wallet span').textContent = s ? `${s.wallet.slice(0, 4)}...${s.wallet.slice(-4)}` : 'Connect wallet'; access(); }
+// which pages this wallet may see, asked again whenever the wallet changes
+let allowed = null; async function access() { if (preview) return; try { cfg = await api('config'); } catch { return; } if (me && !cfg.signed) return setMe(null); const now = !!cfg.build, was = allowed; allowed = now; document.body.classList.toggle('can-build', now); if (was !== null && (was !== now && /^(home|feed|make)$|^make-/.test(here()) || $('#gate-in'))) route(); }
 async function connect() {
   if (preview) { toast('Wallets work on the live site, not in this preview.'); return null; }
   const w = wallet(); if (!w) { toast('No Solana wallet found. Install Phantom or Solflare, then reload.'); return null; }
@@ -175,13 +177,13 @@ const all = () => [...feed.coins.filter(c => c.version).sort((a, b) => b.plays -
 const tile = c => `<a class="srs-c" href="${U(`coin-${esc(c.id)}`)}"><img src="${esc(shotOf(c))}" alt="" loading="lazy"><span class="srs-a"><img src="${esc(avaOf(c))}" alt=""></span><span class="srs-t"><b>${esc(c.name)}</b><small>${c.sample ? 'Sample world' : c.version ? `${c.plays || 0} plays` : 'Building'}</small></span></a>`;
 const head = (t, sub) => `<header class="head"><button class="back" data-back aria-label="Back">${I.back}</button><div><h1>${esc(t)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
 function home() {
-  $('#view').innerHTML = `${preview ? '' : Make.ctaHtml()}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
+  $('#view').innerHTML = `${cfg.build ? Make.ctaHtml() : ''}<div class="tabs" role="tablist">${[['new', 'For you'], ['top', 'Most played'], ['building', 'Building now']].map(([k, v]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab === k}">${v}</button>`).join('')}</div>
   <form id="ask-hero" class="cmp"><span class="cmp-av" aria-hidden="true">${GG}</span><div class="cmp-b"><label class="sr" for="hero-idea">Describe your game</label><textarea id="hero-idea" rows="2" maxlength="300" enterkeyhint="go"></textarea><div class="cmp-f"><div class="cmp-k" id="cmp-w">${HERO.map(([w], i) => `<button type="button" data-w="${w}" data-i="${i}" aria-pressed="false">${WORLDS[w]}</button>`).join('')}</div><button class="btn white">Launch</button></div></div></form>
   <div class="srs" aria-label="Games">${all().slice(0, 14).map(tile).join('')}</div>
   ${feed.coins.length ? '' : '<p class="note">No coins have launched yet. These are sample worlds from the game kit. Games you can play show up here once coins launch.</p>'}<div id="list">${feedList()}</div>`;
   const f = $('#ask-hero'), box = $('#hero-idea'); f.onsubmit = e => { e.preventDefault(); const [w, r, s] = HERO[eg]; pad = { world: w, ride: r }; save({ prompt: box.value.trim() || s }); go('launch'); };
   box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } }; $('#cmp-w').onclick = e => { const b = e.target.closest('button'); if (b) showWorld(+b.dataset.i); };
-  showWorld(eg); if (!preview) Make.ctaStart();
+  showWorld(eg); if (cfg.build) Make.ctaStart();
 }
 // the side column: search, the games people are playing, what the agents are doing
 function rail() {
@@ -493,12 +495,12 @@ function route() {
   onPage = null; if (/^(coin|game)-/.test(h)) coin(h.slice(5)); else if (h.startsWith('studio-')) studio(h.slice(7)); else if (h === 'make') Make.makeHome(); else if (h.startsWith('make-')) Make.editor(h.slice(5)); else if (h.startsWith('made-')) Make.made(h.slice(5)); else if (/^docs/.test(h)) docs(); else if (h === 'launch') launch(); else if (h === 'games') games(); else if (h === 'studio') studios(); else home();
   const spot = /^docs-/.test(h) && document.getElementById(h); if (spot) spot.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' });
 }
-Make.setup({ api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
+Make.setup({ may: () => !!cfg.build, api, esc, U, go, here, head, store, toast, connect, signTx, calm, I, me: () => me });
 addEventListener('hashchange', () => preview && route());
 addEventListener('popstate', () => preview || route());
 async function load() { const f = await api('feed'); f.samples = f.samples.map(s => ({ ...s, sample: true })); return f; }
 (async () => {
-  try { [cfg, feed] = await Promise.all([api('config'), load()]); preview = false; }
+  try { [cfg, feed] = await Promise.all([api('config'), load()]); preview = false; allowed = !!cfg.build; document.body.classList.toggle('can-build', !!cfg.build); }
   catch { feed.samples = (await (await fetch('samples.json')).json()).map(s => ({ ...s, sample: true })); $('#strip').textContent = 'Preview. Nothing goes on chain here.'; }
   if (cfg.notice && !$('.notice')) { const n = document.createElement(cfg.noticeUrl ? 'a' : 'div'), part = `<span>${esc(cfg.notice)}</span>`.repeat(3); n.className = 'notice'; if (cfg.noticeUrl) { n.href = cfg.noticeUrl; n.target = '_blank'; n.rel = 'noopener'; } else n.setAttribute('role', 'status'); n.setAttribute('aria-label', cfg.notice); n.innerHTML = `<div aria-hidden="true">${part}${part}</div>`; document.body.prepend(n); document.body.classList.add('noticed'); }
   if (!preview) { setMe(me); setInterval(async () => { // new posts drop in at the top without touching a game that is running

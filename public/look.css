@@ -233,3 +233,4 @@ body:has(.scene.playing) .head{position:static}@media(max-width:640px){body:has(
 .mk-cats [aria-selected=true]:hover,.mk-seg [aria-pressed=true]:hover{color:#000}.mk-bar .mk-seg button{flex:none}
 #mk-shot{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:10px;border:1px solid var(--bd)}#mk-shot[hidden]{display:none}
 @media (max-width:640px){.shell.app .side{width:auto;padding:0 10px;flex-direction:row}}
+body:not(.can-build) [data-nav=make]{display:none}

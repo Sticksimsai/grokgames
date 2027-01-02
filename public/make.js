@@ -1,7 +1,8 @@
 // Build: the preset games, the drag-and-drop editor, and Grok changes paid in USDC.
 let X; export const setup = x => { X = x; };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], esc = v => X.esc(v), money = n => `$${(Math.floor((n || 0) * 100 + 1e-6) / 100).toFixed(2).replace(".00", "")}`;
-let P = null, prices = { change: 1, fresh: 3 }; const load = async () => { if (!P) { const d = await X.api('presets'); P = d; prices = d.prices; } return P; }, byId = id => P.presets.find(p => p.id === id);
+let P = null, prices = { change: 1, fresh: 3 }; const gate = () => { $('#view').innerHTML = `${X.head('Build')}<div class="empty"><h2>Build is being tested</h2><p>${X.me() ? 'This wallet is not on the test list. Build opens to everyone soon.' : 'Connect a test wallet to come in.'}</p>${X.me() ? '' : '<button class="btn white" id="gate-in">Connect wallet</button>'}</div>`; const b = $('#gate-in'); if (b) b.onclick = () => X.connect(); };
+const load = async () => { if (!P) { const d = await X.api('presets'); P = d; prices = d.prices; } return P; }, byId = id => P.presets.find(p => p.id === id);
 const thumb = (n, alt = '') => `<img src="tray/${esc(n)}.webp" alt="${alt}" width="96" height="96" loading="lazy" draggable="false">`;
 
 // ---- the card at the top of the home page ----
@@ -32,7 +33,7 @@ const onCredit = e => { if (e.target.closest('[data-credit]')) topUp(); };
 
 // ---- choosing where to start ----
 export async function makeHome() {
-  const v = $('#view'); v.innerHTML = X.head('Build', 'Start from a game that already works'); try { await load(); } catch (e) { v.insertAdjacentHTML('beforeend', `<p class="note">${esc(e.message)}</p>`); return; } if (X.here() !== 'make') return;
+  const v = $('#view'); v.innerHTML = X.head('Build', 'Start from a game that already works'); if (!X.may()) return gate(); try { await load(); } catch (e) { v.insertAdjacentHTML('beforeend', `<p class="note">${esc(e.message)}</p>`); return; } if (X.here() !== 'make') return;
   v.innerHTML = `${X.head('Build', 'Start from a game that already works')}<div class="mk-home"><div class="mk-modes">${P.presets.map(p => `<a class="mk-mode" href="${X.U('make-' + p.id)}"><video muted loop playsinline preload="none" poster="video/preset-${p.id}.jpg" data-src="video/preset-${p.id}.mp4"></video><span><small>${esc(p.kind)}</small><b>${esc(p.name)}</b><em>${esc(p.line)}</em></span></a>`).join('')}</div>
   <form class="mk-idea" id="own"><h2>Or start from your own idea</h2><p>Describe the game and Grok writes it from scratch with the same characters, cars and set pieces. ${money(prices.fresh)} in USDC, and you get it back if the build fails.</p><label class="sr" for="own-t">Describe your game</label><textarea id="own-t" rows="4" maxlength="1500" placeholder="A courier on a hoverbike weaving through a storm, dropping parcels on rooftops before the power cuts out"></textarea><p class="err" id="own-e" role="alert"></p><div class="mk-row"><button class="btn white">Build it, ${money(prices.fresh)}</button><button type="button" class="chip" data-credit>Credit</button></div></form>
   <section class="mk-mine"><h2>Your games</h2><div id="mk-list">${X.me() ? '<p class="note">Loading.</p>' : '<p>Games you save show up here.</p><button class="btn ghost" id="mk-in">Connect wallet</button>'}</div></section></div>`;
@@ -46,7 +47,7 @@ export async function makeHome() {
 let ed = null; export const stop = () => { ed?.end(); ed = null; };
 const keep = { get: id => X.store.get('gg-make-' + id), set: (id, v) => X.store.set('gg-make-' + id, v) };
 export async function editor(id) {
-  const v = $('#view'), saved = /^[0-9a-f]{12}$/.test(id); v.innerHTML = '<p class="note">Opening the editor.</p>'; try { await load(); } catch (e) { v.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+  const v = $('#view'), saved = /^[0-9a-f]{12}$/.test(id); if (!X.may()) return gate(); v.innerHTML = '<p class="note">Opening the editor.</p>'; try { await load(); } catch (e) { v.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
   let p, hist = [], jobs = []; if (saved) { if (!X.me()) { v.innerHTML = `${X.head('Build')}<div class="empty"><h2>Connect the wallet you saved this with</h2><p>Only that wallet can edit it.</p><button class="btn white" id="mk-in">Connect wallet</button></div>`; $('#mk-in').onclick = async () => { if (await X.connect()) editor(id); }; return; } try { const d = await X.api('projects/' + id); p = d.project; hist = d.history; jobs = d.jobs; showCredit(d.credit); } catch (e) { v.innerHTML = `${X.head('Build')}<div class="empty"><h2>No project here</h2><p>${esc(e.message)}</p><a class="btn ghost" href="${X.U('make')}">Back to Build</a></div>`; return; } }
   else { const q = byId(id); if (!q) return makeHome(); const old = keep.get(id); p = { id: null, preset: id, name: old?.cfg?.title || q.def.title, cfg: { ...q.def, ...(old?.cfg || {}) }, live: old?.live || null, layout: old?.layout || null, version: 0, custom: false, status: 'ready' }; }
   if (X.here() !== 'make-' + id) return; stop(); if (X.me() && !credit) X.api('credit').then(showCredit).catch(() => {});
